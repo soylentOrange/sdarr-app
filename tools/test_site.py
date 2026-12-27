@@ -1,4 +1,6 @@
-"""Test the app in a web browser: verification, evaluation, and reports.
+"""Test the app in a web browser: verification, evaluation, reports, and privacy.
+
+The test fails when any other server is contacted.
 
 usage: python test_site.py <url> <folder for results>
 Needs playwright and Google Chrome.
@@ -6,12 +8,13 @@ Needs playwright and Google Chrome.
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
 url, folder = sys.argv[1], Path(sys.argv[2])
 folder.mkdir(parents=True, exist_ok=True)
-messages = []
+messages, requests = [], []
 
 
 def find_app(page, timeout=600):
@@ -42,6 +45,10 @@ def run(page):
     page.goto(url)
     app = find_app(page)
     print(f"App started after {time.time() - start:.0f} s")
+
+    notice = app.locator("#privacy", has_text="stay on this computer")
+    notice.wait_for(timeout=60_000)
+    started = len(requests)
 
     app.click("#verify")
     result = app.locator(".modal .verdict")
@@ -76,10 +83,19 @@ def run(page):
     assert "data:text/csv;base64," in report
     assert "68973.8" in save(page, app, "#values", "values.csv")
 
+    # requests to the app itself are answered by the service worker, not by the server
+    hosts = {urlsplit(address).netloc for _, address in requests} - {""}
+    print("Contacted:", ", ".join(sorted(hosts)))
+    assert hosts == {urlsplit(url).netloc}, "other servers were contacted"
+    print(f"{len(requests) - started} requests during the evaluation")
+
 
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(channel="chrome")
-    page = browser.new_page(viewport={"width": 1400, "height": 1000})
+    context = browser.new_context(viewport={"width": 1400, "height": 1000})
+    # includes the requests of frames and service workers
+    context.on("request", lambda request: requests.append((request.method, request.url)))
+    page = context.new_page()
     page.on("console", lambda message: messages.append(message.text))
     page.on("pageerror", lambda error: messages.append(str(error)))
     try:
@@ -90,4 +106,7 @@ with sync_playwright() as playwright:
         raise
     finally:
         (folder / "console.txt").write_text("\n".join(messages), encoding="utf-8")
+        (folder / "requests.txt").write_text(
+            "\n".join(" ".join(request) for request in requests), encoding="utf-8"
+        )
         browser.close()

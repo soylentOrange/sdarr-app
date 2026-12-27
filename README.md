@@ -6,7 +6,13 @@ determination in the linear region of a test record according to ASTM E3076
 
 The app runs in the web browser, nothing has to be installed:
 <https://soylentorange.github.io/sdarr-app/>. The first start takes some time, as R is
-downloaded. Test records are not uploaded, all calculations are done on your computer.
+downloaded.
+
+**Privacy:** test records stay on your computer, they are evaluated locally and are not sent
+to any server. The app uses neither cookies nor any analysis of its usage. It is hosted by
+GitHub Pages, and GitHub
+[logs the IP address of visitors](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
+for security purposes.
 
 ## Run locally
 

@@ -75,10 +75,17 @@ ui <- page_sidebar(
     tags$script(src = "print.js")
   ),
   uiOutput("main"),
-  tags$footer(class = "app-footer", software_text())
+  tags$footer(
+    class = "app-footer",
+    div(textOutput("privacy", inline = TRUE)),
+    div(software_text())
+  )
 )
 
 server <- function(input, output, session) {
+  local <- reactive(runs_locally(session$clientData$url_hostname))
+  output$privacy <- renderText(privacy_notice(local()))
+
   record <- reactiveVal(NULL)
   problem <- reactiveVal(NULL)
   evaluation <- reactiveVal(NULL)
@@ -197,7 +204,6 @@ server <- function(input, output, session) {
           "The file needs one column for x (strain or displacement) and one for y",
           "(stress or force). Column names, units, separator and decimal mark are detected."
         ),
-        p("Nothing is uploaded when the app runs in the browser: the record stays on your computer."),
         if (!is.null(problem())) div(class = "message fail", role = "alert", problem()),
         actionButton("example", "Try the example record", class = "btn-outline-primary")
       ))
@@ -337,7 +343,7 @@ server <- function(input, output, session) {
   observeEvent(input$about, {
     showModal(modalDialog(
       title = "About", size = "l", easyClose = TRUE, footer = modalButton("Close"),
-      about_text()
+      about_text(local())
     ))
   })
 

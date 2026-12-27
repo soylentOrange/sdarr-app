@@ -30,3 +30,4 @@ table.values td.check { white-space: nowrap; }
 table.about { border-collapse: collapse; margin: 1rem 0; }
 table.about th, table.about td { text-align: left; vertical-align: top; padding: .35rem 1.5rem .35rem 0; }
 table.about th { font-weight: 400; color: #565d66; }
+.app-footer div:first-child { color: #1b1f24; }
