@@ -1,0 +1,2 @@
+# renv would otherwise use .gitignore and find no packages in the folder _app, which is
+# built by the workflow "Publish app".
