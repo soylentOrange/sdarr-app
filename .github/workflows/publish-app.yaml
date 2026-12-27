@@ -54,7 +54,7 @@ jobs:
       - name: Build the site
         run: |
           mkdir _app
-          cp -r app.R R data www _app/
+          cp -r app.R R inst/app/. _app/
           Rscript -e 'shinylive::export("_app", "site", template_params = list(title = "sdarr"))'
 
       - uses: actions/setup-python@v5

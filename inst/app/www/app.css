@@ -17,6 +17,7 @@ table.values { width: 100%; border-collapse: collapse; font-size: .92rem; }
 table.values th, table.values td { padding: .22rem .4rem .22rem 0; vertical-align: top; text-align: left; }
 table.values td { border-top: 1px solid #dfe3e6; }
 table.values .section th { padding-top: .7rem; }
+table.values thead th { padding-bottom: .4rem; }
 table.values .number { text-align: right; font-variant-numeric: tabular-nums; padding-right: 1rem; white-space: nowrap; }
 table.values td.pass { color: #1f6b3a; }
 table.values td.fail { color: #a8201a; font-weight: 700; }
@@ -31,3 +32,28 @@ table.about { border-collapse: collapse; margin: 1rem 0; }
 table.about th, table.about td { text-align: left; vertical-align: top; padding: .35rem 1.5rem .35rem 0; }
 table.about th { font-weight: 400; color: #565d66; }
 .app-footer div:first-child { color: #1b1f24; }
+
+/* The sidebar fits on the screen of a computer without scrolling. */
+.input-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .75rem; }
+@media (min-width: 576px) {
+  .bslib-sidebar-layout > .sidebar > .sidebar-content.bslib-gap-spacing { padding: 1.1rem 1.25rem; gap: .2rem; font-size: .92rem; }
+  .sidebar .form-group { margin-bottom: .55rem; }
+  .sidebar .control-label { margin-bottom: .15rem; }
+  .sidebar .form-control, .sidebar .selectize-input, .sidebar .input-group .btn {
+    min-height: 0; padding-top: .25rem; padding-bottom: .25rem; font-size: .92rem;
+  }
+  .sidebar .progress { height: 1rem; margin: .25rem 0 0; }
+  /* label and input in one line */
+  .sidebar #edition, .sidebar .form-group:has(> #offset) { display: flex; align-items: center; column-gap: .75rem; }
+  .sidebar #edition { column-gap: .5rem; justify-content: space-between; }
+  .sidebar #edition .control-label { margin: 0; }
+  .sidebar #edition .shiny-options-group { display: flex; flex: none; column-gap: .5rem; }
+  .sidebar #edition .radio-inline { margin: 0; white-space: nowrap; }
+  .sidebar #offset { flex: 0 0 6rem; }
+  .sidebar details summary { margin-bottom: .35rem; }
+  /* the button stays visible in low windows */
+  .sidebar #evaluate { position: sticky; bottom: .5rem; z-index: 2; margin-top: .4rem; padding: .35rem; box-shadow: 0 0 0 .5rem #f1f4f5; }
+}
+.record-link { padding: 0; font: inherit; text-align: left; vertical-align: baseline; }
+table.files { margin-top: 1rem; }
+.overview td:first-child { min-width: 13rem; overflow-wrap: anywhere; }

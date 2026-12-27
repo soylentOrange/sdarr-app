@@ -8,12 +8,15 @@ report_parts <- list(
 )
 
 #' Name of the edition
+#' @noRd
 standard <- function(edition) paste0("ASTM E3076-", substr(edition, 3, 4))
 
 #' Values with units
+#' @noRd
 value_text <- function(table) trimws(paste(trimws(table$text), table$unit))
 
 #' Table for one part of the report
+#' @noRd
 report_table <- function(report, part) {
   table <- report$table
   metrics <- part == "metrics"
@@ -50,6 +53,7 @@ report_table <- function(report, part) {
 }
 
 #' Plot as embedded png
+#' @noRd
 embedded_plot <- function(plot, alt, width = 7, height = 3.4) {
   file <- shiny::plotPNG(function() print(plot),
     width = width * 150, height = height * 150, res = 150
@@ -62,6 +66,7 @@ embedded_plot <- function(plot, alt, width = 7, height = 3.4) {
 }
 
 #' Numbers with all digits needed to get the same value again
+#' @noRd
 exact_text <- function(x) {
   text <- formatC(x, digits = 15, format = "g", width = 1)
   inexact <- which(!is.na(x) & suppressWarnings(as.numeric(text)) != x)
@@ -71,6 +76,7 @@ exact_text <- function(x) {
 }
 
 #' The columns used for the evaluation as csv, can be read again by the app
+#' @noRd
 record_csv <- function(evaluation) {
   settings <- evaluation$settings
   quote <- function(x) paste0("\"", gsub("\"", "'", x), "\"")
@@ -82,6 +88,7 @@ record_csv <- function(evaluation) {
 }
 
 #' Settings to be changed in the app to get the same results, NULL for the defaults
+#' @noRd
 changed_settings <- function(settings) {
   offset <- settings$offset
   changed <- c(
@@ -96,10 +103,11 @@ changed_settings <- function(settings) {
 }
 
 #' Section with the test record for download
-data_section <- function(evaluation, file_name) {
+#' @noRd
+data_section <- function(evaluation, file_name, heading = htmltools::tags$h2) {
   content <- jsonlite::base64_enc(charToRaw(enc2utf8(record_csv(evaluation))))
   htmltools::tags$section(
-    htmltools::tags$h2("Re-evaluate the test record"),
+    heading("Re-evaluate the test record"),
     htmltools::tags$p(
       htmltools::tags$a(
         download = file_name,
@@ -113,6 +121,7 @@ data_section <- function(evaluation, file_name) {
 }
 
 #' Versions used for the report
+#' @noRd
 software_line <- function() {
   htmltools::tags$p(
     class = "software", paste("Calculated with", software_text()),
@@ -132,98 +141,180 @@ software_line <- function() {
   )
 }
 
-#' Assemble the report as html
+#' Number and text of the quality checks
+#' @noRd
+check_summary <- function(evaluation) {
+  report <- sdarr::sdar_report(evaluation$result)
+  checks <- report$table$check
+  failed <- sum(!checks, na.rm = TRUE)
+  count <- sum(!is.na(checks))
+  verb <- if (report$edition == "2018") {
+    "failed"
+  } else if (failed == 1) {
+    "does not pass"
+  } else {
+    "do not pass"
+  }
+  text <- if (failed == 0) "Pass" else paste(failed, "of", count, verb)
+  list("failed" = failed, "count" = count, "text" = text)
+}
+
+#' Summary of several test records
 #'
-#' @param include_data add the test record for download
-html_report <- function(evaluation, specimen = "", lab = "", record = "",
-                        include_data = FALSE, file_name = "test_record.csv") {
-  result <- evaluation$result
-  report <- sdarr::sdar_report(result, specimen = specimen, lab = lab)
-  line <- function(label, value) {
-    if (nzchar(value)) {
-      htmltools::tags$tr(htmltools::tags$th(scope = "row", label), htmltools::tags$td(value))
+#' @param link function to change the names of the test records to links
+#' @noRd
+overview_table <- function(evaluations, link = function(i, name) name) {
+  tags <- htmltools::tags
+  rows <- lapply(seq_along(evaluations), function(i) {
+    evaluation <- evaluations[[i]]
+    if (!is.null(evaluation$error)) {
+      return(tags$tr(
+        tags$td(evaluation$name),
+        tags$td(class = "fail", colspan = 2, paste("Not evaluated:", evaluation$error))
+      ))
     }
+    table <- sdarr::sdar_report(evaluation$result)$table
+    slope <- table[table$parameter == "Final slope", ]
+    checks <- check_summary(evaluation)
+    tags$tr(
+      tags$td(link(i, evaluation$name)), tags$td(class = "number", value_text(slope)),
+      tags$td(class = if (checks$failed == 0) "pass" else "fail", checks$text)
+    )
+  })
+  tags$table(
+    class = "values overview",
+    tags$thead(tags$tr(
+      tags$th(scope = "col", "Test record"), tags$th(scope = "col", class = "number", "Final slope"),
+      tags$th(scope = "col", "Quality metrics")
+    )),
+    tags$tbody(rows)
+  )
+}
+
+#' Report on a single test record
+#'
+#' @param heading,subheading functions for the headings
+#' @param include_data add the test record for download
+#' @noRd
+record_report <- function(evaluation, lab = "", include_data = FALSE,
+                          heading = htmltools::tags$h1, subheading = htmltools::tags$h2) {
+  tags <- htmltools::tags
+  result <- evaluation$result
+  report <- sdarr::sdar_report(result, specimen = evaluation$specimen, lab = lab)
+  line <- function(label, value) {
+    if (nzchar(value)) tags$tr(tags$th(scope = "row", label), tags$td(value))
   }
   small_plot <- function(type, title, alt) {
     embedded_plot(record_plot(result, type, title), alt, width = 5.8, height = 4.2)
   }
-  style <- paste(readLines("www/report.css", encoding = "UTF-8"), collapse = "\n")
 
-  page <- htmltools::tags$html(
-    lang = "en",
-    htmltools::tags$head(
-      htmltools::tags$meta(charset = "utf-8"),
-      htmltools::tags$meta(name = "viewport", content = "width=device-width"),
-      htmltools::tags$title(trimws(paste("SDAR report", specimen))),
-      htmltools::tags$style(htmltools::HTML(style))
+  htmltools::tagList(
+    heading("Slope Determination in the Linear Region of a Test Record"),
+    tags$p(paste("Report according to", standard(report$edition))),
+    tags$table(
+      class = "head",
+      line("Specimen", evaluation$specimen), line("Lab", lab), line("Date", report$date),
+      line("Test record", evaluation$name)
     ),
-    htmltools::tags$body(
-      htmltools::tags$h1("Slope Determination in the Linear Region of a Test Record"),
-      htmltools::tags$p(paste("Report according to", standard(report$edition))),
-      htmltools::tags$table(
-        class = "head",
-        line("Specimen", specimen), line("Lab", lab), line("Date", report$date),
-        line("Test record", record)
+    subheading("Slope determination results"),
+    report_table(report, "results"),
+    subheading("Quality metrics"),
+    report_table(report, "metrics"),
+    subheading("Remarks"),
+    tags$ul(lapply(report$remarks, tags$li)),
+    subheading("Plots"),
+    tags$div(
+      class = "plots",
+      small_plot("record", "Test record", "Test record with the final slope"),
+      small_plot(
+        "tangency", "Truncation of the test record",
+        "Tangent line from the offset point to the tangency point"
       ),
-      htmltools::tags$h2("Slope determination results"),
-      report_table(report, "results"),
-      htmltools::tags$h2("Quality metrics"),
-      report_table(report, "metrics"),
-      htmltools::tags$h2("Remarks"),
-      htmltools::tags$ul(lapply(report$remarks, htmltools::tags$li)),
-      htmltools::tags$h2("Plots"),
-      htmltools::tags$div(
-        class = "plots",
-        small_plot("record", "Test record", "Test record with the final slope"),
-        small_plot(
-          "tangency", "Truncation of the test record",
-          "Tangent line from the offset point to the tangency point"
-        ),
-        small_plot(
-          "residuals", "Residuals of the final fit",
-          "Residuals of the final fit with the 1st and the 4th quartile"
-        ),
-        small_plot(
-          "final.fit", "Final fit with the fit range",
-          "Truncated test record with the final fit and the bounds of the fit range"
-        )
+      small_plot(
+        "residuals", "Residuals of the final fit",
+        "Residuals of the final fit with the 1st and the 4th quartile"
       ),
-      if (!is.null(evaluation$settings$offset)) {
-        htmltools::tags$section(
-          htmltools::tags$h2("Ramberg-Osgood fit"),
-          htmltools::tags$p(
-            "This fit is an addition by sdarr and not part of ASTM E3076.",
-            "It uses the final slope from above."
-          ),
-          if (length(evaluation$notes) > 0) {
-            htmltools::tags$ul(lapply(evaluation$notes, htmltools::tags$li))
-          },
-          if (!is.null(result$ramberg_osgood)) {
-            htmltools::tagList(
-              report_table(report, "ramberg_osgood"),
-              embedded_plot(
-                record_plot(result, "ramberg-osgood"),
-                "Test record with the Ramberg-Osgood fit and the yield point"
-              )
+      small_plot(
+        "final.fit", "Final fit with the fit range",
+        "Truncated test record with the final fit and the bounds of the fit range"
+      )
+    ),
+    if (!is.null(evaluation$settings$offset)) {
+      tags$section(
+        subheading("Ramberg-Osgood fit"),
+        tags$p(
+          "This fit is an addition by sdarr and not part of ASTM E3076.",
+          "It uses the final slope from above."
+        ),
+        if (length(evaluation$notes) > 0) tags$ul(lapply(evaluation$notes, tags$li)),
+        if (!is.null(result$ramberg_osgood)) {
+          htmltools::tagList(
+            report_table(report, "ramberg_osgood"),
+            embedded_plot(
+              record_plot(result, "ramberg-osgood"),
+              "Test record with the Ramberg-Osgood fit and the yield point"
             )
-          }
+          )
+        }
+      )
+    },
+    if (include_data) {
+      data_section(evaluation, paste0(file_stem(evaluation$specimen), "_data.csv"), subheading)
+    }
+  )
+}
+
+#' Assemble the report as html, with a summary for several test records
+#'
+#' @param evaluations list from evaluate_records()
+#' @param progress function, called with the number of each test record
+#' @noRd
+html_report <- function(evaluations, lab = "", include_data = FALSE,
+                        progress = function(i) NULL) {
+  tags <- htmltools::tags
+  valid <- succeeded(evaluations)
+  several <- length(evaluations) > 1
+  content <- if (several) {
+    c(
+      list(
+        tags$h1("Slope Determination in the Linear Region of Test Records"),
+        tags$p(paste("Report according to", standard(valid[[1]]$settings$edition))),
+        overview_table(evaluations, link = function(i, name) {
+          tags$a(href = paste0("#record-", i), name)
+        })
+      ),
+      lapply(seq_along(evaluations), function(i) {
+        progress(i)
+        if (!is.null(evaluations[[i]]$error)) return(NULL)
+        tags$article(
+          id = paste0("record-", i),
+          record_report(evaluations[[i]], lab, include_data, tags$h2, tags$h3)
         )
-      },
-      if (include_data) data_section(evaluation, file_name),
-      software_line()
+      })
     )
+  } else {
+    record_report(valid[[1]], lab, include_data)
+  }
+
+  style <- paste(readLines(app_file("www", "report.css"), encoding = "UTF-8"), collapse = "\n")
+  title <- if (several) "SDAR report" else paste("SDAR report", valid[[1]]$specimen)
+  page <- tags$html(
+    lang = "en",
+    tags$head(
+      tags$meta(charset = "utf-8"),
+      tags$meta(name = "viewport", content = "width=device-width"),
+      tags$title(trimws(title)),
+      tags$style(htmltools::HTML(style))
+    ),
+    tags$body(content, software_line())
   )
   # as.character() would drop the head
   enc2utf8(paste0("<!DOCTYPE html>\n", htmltools::doRenderTags(page)))
 }
 
-#' Results in a single csv file
-write_values <- function(evaluation, file, specimen = "", record = "") {
-  report <- sdarr::sdar_report(evaluation$result, specimen = specimen)
-  values <- as.data.frame(report)
-  values <- cbind(
-    "specimen" = specimen, "record" = record, "edition" = report$edition,
-    "sdarr" = as.character(utils::packageVersion("sdarr")), values
-  )
-  utils::write.csv(values, file, row.names = FALSE, na = "", fileEncoding = "UTF-8")
+#' Name used for files
+#' @noRd
+file_stem <- function(name) {
+  name <- gsub("^_+|_+$", "", gsub("[^A-Za-z0-9.-]+", "_", name))
+  if (nzchar(name)) name else "record"
 }

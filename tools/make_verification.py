@@ -3,7 +3,7 @@
 The expected values are calculated with exact fractions and do not use any code of
 sdarr. The procedure follows ASTM E3076: every window is evaluated.
 
-usage: python make_verification.py   (writes to ../data)
+usage: python make_verification.py   (writes to ../inst/app/data)
 """
 import csv
 import math
@@ -11,7 +11,7 @@ import random
 from fractions import Fraction as F
 from pathlib import Path
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = Path(__file__).resolve().parent.parent / "inst" / "app" / "data"
 
 # --- test record: Ramberg-Osgood curve with a slope of 69000 MPa and some noise -------
 SLOPE, YIELD, EXPONENT = 69000.0, 160.0, 12.0

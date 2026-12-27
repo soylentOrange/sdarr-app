@@ -1,17 +1,30 @@
 # Version and origin of the app
 
 app_info <- list(
-  version = "0.2.0",
+  version = "0.3.0",
   # address of the published app and its repository
   url = "https://soylentorange.github.io/sdarr-app/",
   repository = "https://github.com/soylentOrange/sdarr-app",
   # DOI of the app at Zenodo, available after the first release
   doi = NULL,
   # the app is built with this release of sdarr
-  sdarr_version = "0.10.1",
-  sdarr_doi = "10.5281/zenodo.25685816",
+  sdarr_version = "0.10.2",
+  sdarr_doi = "10.5281/zenodo.25700470",
   sdarr_url = "https://soylentorange.github.io/sdarr/"
 )
+
+#' Path of a file of the app
+#'
+#' The files are in the folder app of the installed package, in inst/app of the source
+#' code, and in the working directory for the published app.
+#' @noRd
+app_file <- function(...) {
+  if (identical(environmentName(topenv()), "sdarrapp")) {
+    return(system.file("app", ..., package = "sdarrapp", mustWork = TRUE))
+  }
+  paths <- c(file.path("inst", "app", ...), file.path(...))
+  paths[file.exists(paths)][1]
+}
 
 external_link <- function(href, ...) {
   htmltools::tags$a(href = href, target = "_blank", rel = "noopener", ..., .noWS = "outside")
@@ -19,6 +32,7 @@ external_link <- function(href, ...) {
 doi_link <- function(doi) external_link(paste0("https://doi.org/", doi), paste0("doi:", doi))
 
 #' Versions used for the calculation
+#' @noRd
 software_text <- function() {
   paste0(
     "sdarr-app ", app_info$version, ", sdarr ", utils::packageVersion("sdarr"),
@@ -26,18 +40,25 @@ software_text <- function() {
   )
 }
 
-#' Notice in case of another version of sdarr, NULL otherwise
-version_notice <- function() {
+#' Text in case of another version of sdarr, NULL otherwise
+#' @noRd
+version_text <- function() {
   installed <- as.character(utils::packageVersion("sdarr"))
-  if (installed == app_info$sdarr_version) return(NULL)
-  htmltools::tags$div(class = "message fail", paste0(
-    "This app was made for sdarr ", app_info$sdarr_version, ", but sdarr ", installed,
-    " is installed. Results may differ."
-  ))
+  if (installed != app_info$sdarr_version) {
+    paste0(
+      "This app was made for sdarr ", app_info$sdarr_version, ", but sdarr ", installed,
+      " is installed. Results may differ."
+    )
+  }
+}
+version_notice <- function() {
+  text <- version_text()
+  if (!is.null(text)) htmltools::tags$div(class = "message fail", text)
 }
 
 #' Check that the app runs on the computer of the user: in the web browser, or started
 #' locally. This is not the case when it is hosted by a Shiny server.
+#' @noRd
 runs_locally <- function(hostname) {
   identical(R.version$os, "emscripten") || hostname %in% c("127.0.0.1", "localhost", "[::1]")
 }
@@ -54,6 +75,7 @@ privacy_notice <- function(local) {
 }
 
 #' @param local the app runs on the computer of the user
+#' @noRd
 about_text <- function(local) {
   row <- function(label, ...) {
     htmltools::tags$tr(htmltools::tags$th(scope = "row", label), htmltools::tags$td(...))

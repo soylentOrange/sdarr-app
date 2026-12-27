@@ -1,6 +1,7 @@
 # Read test records from text files with unknown format
 
 #' Read all lines of a text file, also from testing software using UTF-16
+#' @noRd
 read_text <- function(path) {
   bytes <- readBin(path, "raw", file.size(path))
   if (length(bytes) == 0) stop("The file is empty.", call. = FALSE)
@@ -28,6 +29,7 @@ read_text <- function(path) {
 }
 
 #' Split lines into fields
+#' @noRd
 split_fields <- function(lines, separator) {
   if (separator == " ") {
     return(strsplit(trimws(lines), "[ \t]+"))
@@ -38,6 +40,7 @@ split_fields <- function(lines, separator) {
 }
 
 #' Convert to numbers, NA for everything else
+#' @noRd
 to_number <- function(x, decimal) {
   if (decimal == ",") {
     x[grepl(".", x, fixed = TRUE)] <- NA
@@ -49,6 +52,7 @@ to_number <- function(x, decimal) {
 }
 
 #' Guess separator and decimal mark: most lines with at least two numbers
+#' @noRd
 guess_format <- function(lines) {
   sample <- lines[unique(round(seq(1, length(lines), length.out = min(200, length(lines)))))]
   formats <- data.frame(
@@ -68,6 +72,7 @@ guess_format <- function(lines) {
 }
 
 #' Check for a line with units
+#' @noRd
 are_units <- function(fields) {
   units <- c(
     "%", "-", "1", "um", "\u00b5m", "mm", "cm", "m", "in", "in.", "inch", "mm/mm", "m/m",
@@ -82,11 +87,15 @@ are_units <- function(fields) {
 
 #' Read a test record
 #'
+#' @param header number of the line with the names of the columns, NULL to detect it
+#'
 #' @returns list with data (a data.frame, units are stored as labels), separator,
 #'   decimal, and the number of lines skipped
-read_record <- function(path, separator = "auto", decimal = "auto") {
+#' @noRd
+read_record <- function(path, separator = "auto", decimal = "auto", header = NULL) {
   lines <- read_text(path)
-  lines <- lines[nzchar(trimws(lines))]
+  filled <- which(nzchar(trimws(lines)))
+  lines <- lines[filled]
   guess <- guess_format(lines)
   if (separator == "auto") separator <- guess$separator
   if (decimal == "auto") decimal <- if (separator == ",") "." else guess$decimal
@@ -103,6 +112,13 @@ read_record <- function(path, separator = "auto", decimal = "auto") {
     )
   }
 
+  if (!is.null(header)) {
+    header <- match(header, filled)
+    if (is.na(header)) stop("There are no names of columns in the given line.", call. = FALSE)
+    is_data[seq_len(header)] <- FALSE
+    if (!any(is_data)) stop("There are no data below the given line.", call. = FALSE)
+  }
+
   # the test record is the longest block of data
   blocks <- rle(is_data)
   block <- which(blocks$values)[which.max(blocks$lengths[blocks$values])]
@@ -117,9 +133,21 @@ read_record <- function(path, separator = "auto", decimal = "auto") {
   }
   names <- header_line(first - 1)
   units <- rep("", columns)
-  if (!is.null(names) && are_units(names)) {
+  if (is.null(header) && !is.null(names) && are_units(names)) {
     units <- names
     names <- header_line(first - 2)
+  }
+  if (!is.null(header)) {
+    names <- header_line(header)
+    if (is.null(names)) {
+      stop("The given line does not have a name for each of the ", columns, " columns.",
+        call. = FALSE
+      )
+    }
+    # units are expected in the line below
+    if (first > header + 1 && !is.null(header_line(header + 1))) {
+      units <- header_line(header + 1)
+    }
   }
   if (is.null(names)) names <- paste("column", seq_len(columns))
 
@@ -144,7 +172,31 @@ read_record <- function(path, separator = "auto", decimal = "auto") {
   )
 }
 
+#' Read several test records
+#'
+#' @param names names of the files, shown to the user
+#'
+#' @returns list with the test records, or with the message in `error` for files that
+#'   can not be read
+#' @noRd
+read_records <- function(paths, names = basename(paths), ...) {
+  lapply(seq_along(paths), function(i) {
+    record <- tryCatch(read_record(paths[i], ...),
+      error = function(e) list("error" = conditionMessage(e))
+    )
+    c(list("name" = names[i]), record)
+  })
+}
+
+#' Unit of a column, "" when there is none
+#' @noRd
+unit_of <- function(data, column) {
+  unit <- attr(data[[column]], "label", exact = TRUE)
+  if (is.null(unit)) "" else unit
+}
+
 #' Guess the columns used for x and y
+#' @noRd
 guess_columns <- function(names) {
   find <- function(patterns, other) {
     for (pattern in patterns) {

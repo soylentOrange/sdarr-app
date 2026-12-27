@@ -1,6 +1,7 @@
 # Verify the installation by test records with known results
 
 #' Limit for the relative deviation
+#' @noRd
 verification_tolerance <- 1e-6
 
 verification_labels <- c(
@@ -29,6 +30,7 @@ verification_labels <- c(
 )
 
 #' Get all values from the results for both editions of the standard
+#' @noRd
 collect_values <- function(data, x, y) {
   run <- function(edition) evaluate_record(data, x, y, edition)$result
   former <- run("2018")
@@ -65,6 +67,7 @@ collect_values <- function(data, x, y) {
 }
 
 #' Compare with the expected values
+#' @noRd
 compare_values <- function(calculated, expected) {
   calculated <- unname(calculated[expected$quantity])
   deviation <- abs(calculated / expected$expected - 1)
@@ -79,7 +82,8 @@ compare_values <- function(calculated, expected) {
 
 #' Built-in test record. The expected values were calculated independently of sdarr
 #' with exact fractions, see tools/make_verification.py
-verify_builtin <- function(directory = "data") {
+#' @noRd
+verify_builtin <- function(directory = app_file("data")) {
   data <- read_record(file.path(directory, "verification_record.csv"))$data
   expected <- utils::read.csv(file.path(directory, "verification_values.csv"))
   expected <- rbind(expected, data.frame(quantity = "passed", expected = 1))
@@ -88,7 +92,8 @@ verify_builtin <- function(directory = "data") {
 
 #' Reference Data Set E3076-DS1(2018) File 01, selected by the user. The file is not
 #' part of the app. The expected values were calculated with pySDAR.
-verify_reference <- function(path, directory = "data") {
+#' @noRd
+verify_reference <- function(path, directory = app_file("data")) {
   data <- read_record(path)$data
   columns <- guess_columns(names(data))
   expected <- utils::read.csv(file.path(directory, "reference_values.csv"))
@@ -102,4 +107,15 @@ verify_reference <- function(path, directory = "data") {
     )
   }
   compare_values(collect_values(data, columns[1], columns[2]), expected)
+}
+
+#' Result of the comparison as text
+#' @noRd
+verification_text <- function(comparison) {
+  count <- nrow(comparison)
+  if (all(comparison$passed)) {
+    paste("Verification passed:", count, "of", count, "values agree")
+  } else {
+    paste("Verification failed:", sum(!comparison$passed), "of", count, "values differ")
+  }
 }

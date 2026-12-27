@@ -1,0 +1,39 @@
+Type: Package
+Package: sdarrapp
+Title: App and Command Line Interface for the Package 'sdarr'
+Version: 0.3.0
+Authors@R: c(
+    person("Robert", "Wendlandt", , "robert.wendlandt@uksh.de", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0001-6368-1622")),
+    person("UKSH", role = c("cph", "fnd"))
+  )
+Description: Determines the slope in the linear region of test records as
+    standardized in "ASTM E3076", using the package 'sdarr'. One or more
+    test records are evaluated in the web browser or from the command line.
+    Reports are saved as html or pdf, and the results as csv files.
+License: MIT + file LICENSE
+URL: https://soylentorange.github.io/sdarr-app/,
+    https://github.com/soylentOrange/sdarr-app
+BugReports: https://github.com/soylentOrange/sdarr-app/issues
+Depends:
+    R (>= 4.1.0)
+Imports:
+    bslib,
+    ggplot2,
+    grDevices,
+    htmltools,
+    jsonlite,
+    rlang,
+    sdarr (>= 0.10.2),
+    shiny,
+    tools,
+    utils
+Suggests:
+    testthat (>= 3.0.0),
+    withr
+Remotes:
+    soylentOrange/sdarr@v0.10.2
+Config/testthat/edition: 3
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.1

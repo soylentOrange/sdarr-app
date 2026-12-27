@@ -1,12 +1,21 @@
 # sdarr-app
 
-Web app for the R package [sdarr](https://github.com/soylentOrange/sdarr): slope
-determination in the linear region of a test record according to ASTM E3076
-(editions of 2025 and 2018), with an optional Ramberg-Osgood fit.
+App and command line interface for the R package
+[sdarr](https://github.com/soylentOrange/sdarr): slope determination in the linear region
+of test records according to ASTM E3076 (editions of 2025 and 2018), with an optional
+Ramberg-Osgood fit.
+
+| Use | Needs | Start |
+|:----|:------|:------|
+| [Web app](#web-app) | web browser | <https://soylentorange.github.io/sdarr-app/> |
+| [App on your computer](#app-on-your-computer) | R | `sdarrapp::run_app()` |
+| [Command line](#command-line) | R | `Rscript -e "sdarrapp::cli()" --help` |
+
+## Web app
 
 The app runs in the web browser, nothing has to be installed:
-<https://soylentorange.github.io/sdarr-app/>. The first start takes some time, as R is
-downloaded.
+<https://soylentorange.github.io/sdarr-app/>. About 50 MB are downloaded for the first
+start, as R is included.
 
 **Privacy:** test records stay on your computer, they are evaluated locally and are not sent
 to any server. The app uses neither cookies nor any analysis of its usage. It is hosted by
@@ -14,29 +23,78 @@ GitHub Pages, and GitHub
 [logs the IP address of visitors](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)
 for security purposes.
 
-## Run locally
+## App on your computer
+
+Install the package in R, together with the release of sdarr it was made for:
 
 ```r
-install.packages(c("shiny", "bslib", "ggplot2", "remotes"))
-remotes::install_github("soylentOrange/sdarr@v0.10.1")
-shiny::runApp()
+install.packages("remotes")
+remotes::install_github("soylentOrange/sdarr-app")
 ```
 
-In RStudio, open `app.R` and select *Run App*, then *Open in Browser*. Printing might
-not be available in the preview window of RStudio.
+This can also be done from the command line:
 
-## Version of sdarr
+```
+Rscript -e "install.packages('remotes', repos = 'https://cloud.r-project.org')"
+Rscript -e "remotes::install_github('soylentOrange/sdarr-app')"
+```
 
-The app is made for a fixed release of sdarr, currently
-[0.10.1](https://doi.org/10.5281/zenodo.25685816). The versions of the app and of sdarr
-are set in `R/about.R` and shown in every report. The app warns when another version of
-sdarr is installed.
+Then start the app, it opens in the web browser and works without internet:
+
+```r
+sdarrapp::run_app()
+```
+
+## Command line
+
+```
+Rscript -e "sdarrapp::cli()" -p test/data -f ASTM_01.csv --xdata Strain --ydata Load -o .
+```
+
+This saves the report as `ASTM_01_output.html` and the results as `ASTM_01_output.csv`.
+Columns, units, and the file format are detected when they are not given. All of the csv,
+dat, and txt files in a folder are evaluated without `-f`:
+
+```
+Rscript -e "sdarrapp::cli()" -p test/data -o results --combine --pdf
+```
+
+| Option | Meaning |
+|:-------|:--------|
+| `-p`, `--path` | folder with the test records |
+| `-f`, `--filename` | file in this folder, can be repeated |
+| `-x`, `--xdata` and `-y`, `--ydata` | names of the columns |
+| `-r`, `--row-with-header-names` | line with the names of the columns |
+| `-o`, `--output-path` | folder for the results |
+| `-e`, `--edition` | edition of ASTM E3076, `2025` (default) or `2018` |
+| `--ramberg-osgood`, `--offset` | Ramberg-Osgood fit and its plastic deformation at the yield point |
+| `-c`, `--combine` | a single report and csv file for all test records |
+| `--pdf` | save the report as pdf, needs Chrome, Edge, or Chromium |
+| `--include-data` | include the test records in the html report |
+| `--lab` | name of the lab, shown in the report |
+| `--pysdar` | csv file with the layout of pySDAR |
+| `--verify` | verify the installation |
+
+The exit status is 1 when a file can not be evaluated, the other files are not affected.
+
+## Replacing pySDAR
+
+The options of [pySDAR](https://sourceforge.net/projects/pysdar/) are supported. Add
+`--pysdar` to get csv files with the same layout, also for `--combine`. This selects the
+edition of 2018, which is used by pySDAR. The results agree for File 01 of the Reference
+Data Set and for the
+[round robin data sets](https://soylentorange.github.io/sdarr/articles/round_robin_validation.html),
+except for the check of the digital resolution of three data sets, for which the edition of
+2018 allows two interpretations.
 
 ## Reports
 
-The report is a single html file. The test record is only included on request, it can
-then be saved from the report as csv file and opened in the app to repeat the evaluation.
-*Print or save as PDF* uses the print dialog of the browser.
+The report is a single html file. Test records are only included on request, they can then be
+saved from the report as csv file and opened in the app to repeat the evaluation. *Print or
+save as PDF* uses the print dialog of the browser.
+
+Several test records are evaluated with the same columns and settings. The report starts with
+an overview in this case, and the csv file has one column for each of the test records.
 
 The Ramberg-Osgood fit is an addition by sdarr and not part of ASTM E3076.
 
@@ -52,28 +110,39 @@ when the relative deviation is 1e-6 or less.
   [pySDAR](https://sourceforge.net/projects/pysdar/). The file is not part of this
   repository. It is available from ASTM and with the validation data of pySDAR.
 
-## Publish
+## Version of sdarr
 
-Run the workflow *Publish app* for the branch `main`. It builds the app with
-[shinylive](https://posit-dev.github.io/r-shinylive/), tests it in a web browser by
-`tools/test_site.py`, and publishes it with GitHub Pages only when the tests pass. Pull
+The app is made for a fixed release of sdarr, currently
+[0.10.2](https://doi.org/10.5281/zenodo.25700470). The versions of the app and of sdarr are set in `R/about.R` and shown in every report. The app warns when another version
+of sdarr is installed.
+
+To use a new release of sdarr, change its version and DOI in `R/about.R`, and its version in
+`DESCRIPTION`.
+
+## Development
+
+The repository is an R package, which is also published as a web app. Use
+`devtools::load_all()` and `run_app()` to try changes, and `devtools::check()` to test them.
+
+Run the workflow *Publish app* for the branch `main` to publish the web app. It is built with
+[shinylive](https://posit-dev.github.io/r-shinylive/), tested in a web browser by
+`tools/test_site.py`, and published with GitHub Pages only when the tests pass. Pull
 requests are tested without publishing.
-
-To use a new release of sdarr, change its version and DOI in `R/about.R`.
-
-## Files
 
 | File | Content |
 |:-----|:--------|
-| `app.R` | user interface and server |
+| `app.R` | starts the web app |
+| `R/run_app.R`, `R/app_ui.R`, `R/app_server.R` | app with user interface and server |
+| `R/cli.R` | command line interface |
 | `R/about.R` | versions and origin of the app |
 | `R/read_record.R` | detect the file format, names, and units |
 | `R/evaluate.R` | calls of sdarr and plots |
+| `R/report.R`, `R/values.R` | html report and csv files |
 | `R/verify.R` | verification |
-| `R/report.R` | html report and csv file |
-| `data/` | test record and expected values for the verification |
+| `inst/app/data/` | test record and expected values for the verification |
+| `inst/app/www/` | style sheets of the app and the report, script for printing |
+| `tests/` | tests of the package |
 | `tools/` | expected values for the verification and test of the published app |
-| `www/` | style sheets of the app and the report, script for printing |
 
 ## License
 

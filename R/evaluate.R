@@ -1,6 +1,7 @@
 # Run the functions of sdarr
 
 #' Settings selected when the app starts
+#' @noRd
 default_edition <- "2025"
 default_offset <- function(x_unit) if (x_unit == "%") 0.2 else 0.002
 
@@ -10,6 +11,7 @@ default_offset <- function(x_unit) if (x_unit == "%") 0.2 else 0.002
 #'   NULL to skip it
 #'
 #' @returns list with result (of sdarr) and notes (warnings on the Ramberg-Osgood fit)
+#' @noRd
 evaluate_record <- function(data, x, y, edition = "2025", offset = NULL) {
   x <- as.name(x)
   y <- as.name(y)
@@ -40,7 +42,64 @@ evaluate_record <- function(data, x, y, edition = "2025", offset = NULL) {
   list("result" = fit, "notes" = unique(notes))
 }
 
+#' Evaluate several test records with the same settings
+#'
+#' @param records list from read_records()
+#' @param settings list with the names of the columns `x` and `y`, `edition`, and `fit`
+#'   (TRUE for the Ramberg-Osgood fit). Optional: `offset` (default: depends on the unit),
+#'   and `x_unit` and `y_unit` (default: as given in the files)
+#' @param progress function, called with the number of each test record
+#'
+#' @returns list with the evaluations. There is a message in `error` for test records
+#'   that can not be evaluated, the others are not affected.
+#' @noRd
+evaluate_records <- function(records, settings, progress = function(i) NULL) {
+  lapply(seq_along(records), function(i) {
+    progress(i)
+    record <- records[[i]]
+    evaluation <- if (is.null(record$error)) {
+      tryCatch(evaluate_with_settings(record$data, settings),
+        error = function(e) list("error" = trimws(conditionMessage(e)))
+      )
+    } else {
+      record["error"]
+    }
+    c(list("name" = record$name, "specimen" = tools::file_path_sans_ext(record$name)), evaluation)
+  })
+}
+
+evaluate_with_settings <- function(data, settings) {
+  if (settings$x == settings$y) stop("Select different columns for x and y.", call. = FALSE)
+  for (axis in c("x", "y")) {
+    column <- settings[[axis]]
+    if (!column %in% names(data)) {
+      stop("There is no column \"", column, "\" in this file.", call. = FALSE)
+    }
+    unit <- paste0(axis, "_unit")
+    if (is.null(settings[[unit]])) settings[[unit]] <- unit_of(data, column)
+    attr(data[[column]], "label") <- if (nzchar(settings[[unit]])) settings[[unit]]
+  }
+  if (!isTRUE(settings$fit)) {
+    settings["offset"] <- list(NULL)
+  } else if (is.null(settings$offset)) {
+    settings$offset <- default_offset(settings$x_unit)
+  }
+  evaluation <- evaluate_record(data, settings$x, settings$y, settings$edition, settings$offset)
+  evaluation$data <- as.data.frame(
+    lapply(data[c(settings$x, settings$y)], as.numeric), check.names = FALSE
+  )
+  evaluation$settings <- settings
+  evaluation
+}
+
+#' Select the evaluations without an error
+#' @noRd
+succeeded <- function(evaluations) {
+  Filter(function(evaluation) is.null(evaluation$error), evaluations)
+}
+
 #' Result of the SDAR-algorithm, also for a Ramberg-Osgood fit
+#' @noRd
 sdar_result <- function(result) {
   if (is.null(result$ramberg_osgood)) result else result$sdar
 }
@@ -49,6 +108,7 @@ sdar_result <- function(result) {
 #'
 #' @param type "record", "tangency", "residuals", "final.fit" (of the SDAR-algorithm),
 #'   or "ramberg-osgood"
+#' @noRd
 record_plot <- function(result, type, title = NULL) {
   plot <- switch(type,
     "record" = plot_record(sdar_result(result)),
@@ -72,6 +132,7 @@ record_plot <- function(result, type, title = NULL) {
 }
 
 #' Original test record with the final slope
+#' @noRd
 plot_record <- function(result) {
   plot <- ggplot2::autoplot(result, "otr")
   labels <- plot$labels

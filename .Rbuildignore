@@ -1,0 +1,13 @@
+^app\.R$
+^tools$
+^CITATION\.cff$
+^LICENSE\.md$
+^README\.md$
+^\.github$
+^\.renvignore$
+^_app$
+^site$
+^test_results$
+^rsconnect$
+^.*\.Rproj$
+^\.Rproj\.user$
