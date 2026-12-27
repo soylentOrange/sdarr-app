@@ -16,8 +16,8 @@ remotes::install_github("soylentOrange/sdarr@v0.10.1")
 shiny::runApp()
 ```
 
-In RStudio, open `app.R` and select *Run App*, then *Open in Browser*. Printing is not
-available in the window of RStudio.
+In RStudio, open `app.R` and select *Run App*, then *Open in Browser*. Printing might
+not be available in the preview window of RStudio.
 
 ## Version of sdarr
 
