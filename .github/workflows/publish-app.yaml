@@ -1,0 +1,97 @@
+# Build the app for web browsers, test it, and publish it with GitHub Pages.
+#
+# Pull requests are only tested. To publish, select "Run workflow" for the branch main.
+# The release of sdarr is set in R/about.R and needs WebAssembly files, which are added
+# to a release by the workflow "wasm-release" of sdarr.
+name: Publish app
+
+on:
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      # has to use the same version of webR as the WebAssembly files of sdarr
+      SHINYLIVE_ASSETS_VERSION: "0.11.2"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the version of sdarr
+        id: sdarr
+        run: |
+          version=$(sed -n 's/^ *sdarr_version = "\(.*\)".*/\1/p' R/about.R)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          cache: false # saves storage, packages are available as binaries
+          packages: |
+            any::shinylive
+            any::renv
+            any::shiny
+            any::bslib
+            any::ggplot2
+            any::htmltools
+            any::jsonlite
+            any::rlang
+            soylentOrange/sdarr@v${{ steps.sdarr.outputs.version }}
+
+      - name: Build the site
+        run: |
+          mkdir _app
+          cp -r app.R R data www _app/
+          Rscript -e 'shinylive::export("_app", "site", template_params = list(title = "sdarr"))'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test the site
+        run: |
+          pip install playwright
+          python -m http.server 8000 --directory site > /dev/null 2>&1 &
+          python tools/test_site.py http://127.0.0.1:8000 test_results
+
+      - name: Save the test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test_results
+          path: test_results
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          path: site
+          retention-days: 1
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "sdarr-app: Web App for Slope Determination by Analysis of Residuals"
+version: 0.2.0
+authors:
+  - family-names: Wendlandt
+    given-names: Robert
+    orcid: "https://orcid.org/0000-0001-6368-1622"
+    affiliation: "Department of Orthopedics and Trauma Surgery, University of Luebeck, Luebeck, Germany"
+abstract: >-
+  Web app for the R package sdarr. It determines the slope in the linear region of a
+  test record according to ASTM E3076 (editions of 2025 and 2018).
+license: MIT
+repository-code: "https://github.com/soylentOrange/sdarr-app"
+references:
+  - type: software
+    title: "sdarr: Slope Determination by Analysis of Residuals"
+    version: 0.10.1
+    doi: 10.5281/zenodo.25685816
+    authors:
+      - family-names: Wendlandt
+        given-names: Robert
+        orcid: "https://orcid.org/0000-0001-6368-1622"

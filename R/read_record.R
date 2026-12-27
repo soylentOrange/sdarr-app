@@ -1,0 +1,159 @@
+# Read test records from text files with unknown format
+
+#' Read all lines of a text file, also from testing software using UTF-16
+read_text <- function(path) {
+  bytes <- readBin(path, "raw", file.size(path))
+  if (length(bytes) == 0) stop("The file is empty.", call. = FALSE)
+  starts_with <- function(...) identical(utils::head(bytes, ...length()), as.raw(c(...)))
+  if (starts_with(0x50, 0x4b)) {
+    stop("This is an Excel or zip file. Save the test record as a csv or txt file first.",
+      call. = FALSE
+    )
+  }
+
+  encoding <- if (starts_with(0xff, 0xfe)) {
+    "UTF-16LE"
+  } else if (starts_with(0xfe, 0xff)) {
+    "UTF-16BE"
+  }
+  text <- if (is.null(encoding)) {
+    if (starts_with(0xef, 0xbb, 0xbf)) bytes <- bytes[-(1:3)]
+    rawToChar(bytes[bytes != as.raw(0)])
+  } else {
+    iconv(list(bytes[-(1:2)]), encoding, "UTF-8")
+  }
+  if (is.na(text)) stop("The file is not a text file.", call. = FALSE)
+  if (!validUTF8(text)) text <- iconv(text, "latin1", "UTF-8")
+  strsplit(enc2utf8(text), "\r\n|\n|\r")[[1]]
+}
+
+#' Split lines into fields
+split_fields <- function(lines, separator) {
+  if (separator == " ") {
+    return(strsplit(trimws(lines), "[ \t]+"))
+  }
+  # a trailing separator would be dropped by strsplit()
+  fields <- strsplit(paste0(lines, separator, "|"), separator, fixed = TRUE)
+  lapply(fields, function(x) gsub("^\"|\"$", "", trimws(x[-length(x)])))
+}
+
+#' Convert to numbers, NA for everything else
+to_number <- function(x, decimal) {
+  if (decimal == ",") {
+    x[grepl(".", x, fixed = TRUE)] <- NA
+    x <- sub(",", ".", x, fixed = TRUE)
+  }
+  number <- "^[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][+-]?[0-9]+)?$"
+  x[!grepl(number, x)] <- NA
+  as.numeric(x)
+}
+
+#' Guess separator and decimal mark: most lines with at least two numbers
+guess_format <- function(lines) {
+  sample <- lines[unique(round(seq(1, length(lines), length.out = min(200, length(lines)))))]
+  formats <- data.frame(
+    "separator" = c("\t", "\t", ";", ";", ",", " ", " "),
+    "decimal" = c(".", ",", ".", ",", ".", ".", ",")
+  )
+  formats$score <- mapply(function(separator, decimal) {
+    numbers <- vapply(split_fields(sample, separator), function(fields) {
+      # every field has to be a number, or empty
+      values <- to_number(fields, decimal)
+      if (any(is.na(values) & nzchar(fields))) 0 else sum(!is.na(values))
+    }, numeric(1))
+    mean(numbers >= 2)
+  }, formats$separator, formats$decimal)
+  # the first one is used for equal scores
+  formats[which.max(formats$score), ]
+}
+
+#' Check for a line with units
+are_units <- function(fields) {
+  units <- c(
+    "%", "-", "1", "um", "\u00b5m", "mm", "cm", "m", "in", "in.", "inch", "mm/mm", "m/m",
+    "in/in", "um/m", "\u00b5m/m", "n", "kn", "mn", "lbf", "lb", "kip", "klbf", "pa", "kpa",
+    "mpa", "gpa", "psi", "ksi", "msi", "n/mm\u00b2", "n/mm2", "n/mm^2", "nm", "nmm",
+    "s", "sec", "ms", "min", "h", "\u00b0c", "\u00b0", "deg", "v", "mv/v"
+  )
+  fields <- tolower(trimws(gsub("[][()]", "", fields)))
+  fields <- fields[nzchar(fields)]
+  length(fields) == 0 || mean(fields %in% units) >= 0.5
+}
+
+#' Read a test record
+#'
+#' @returns list with data (a data.frame, units are stored as labels), separator,
+#'   decimal, and the number of lines skipped
+read_record <- function(path, separator = "auto", decimal = "auto") {
+  lines <- read_text(path)
+  lines <- lines[nzchar(trimws(lines))]
+  guess <- guess_format(lines)
+  if (separator == "auto") separator <- guess$separator
+  if (decimal == "auto") decimal <- if (separator == ",") "." else guess$decimal
+
+  fields <- split_fields(lines, separator)
+  numbers <- lapply(fields, to_number, decimal = decimal)
+  is_data <- vapply(seq_along(fields), function(i) {
+    sum(!is.na(numbers[[i]])) >= 2 && all(!is.na(numbers[[i]]) | !nzchar(fields[[i]]))
+  }, logical(1))
+  if (sum(is_data) < 10) {
+    stop("Less than 10 lines with at least two numbers were found. ",
+      "Check the column separator and the decimal mark.",
+      call. = FALSE
+    )
+  }
+
+  # the test record is the longest block of data
+  blocks <- rle(is_data)
+  block <- which(blocks$values)[which.max(blocks$lengths[blocks$values])]
+  last <- sum(blocks$lengths[seq_len(block)])
+  first <- last - blocks$lengths[block] + 1
+  columns <- max(lengths(fields[first:last]))
+  data <- as.data.frame(do.call(rbind, lapply(numbers[first:last], `length<-`, columns)))
+
+  # names are given by the line above the data, or by the one above the units
+  header_line <- function(i) {
+    if (i < 1 || length(fields[[i]]) != columns) NULL else fields[[i]]
+  }
+  names <- header_line(first - 1)
+  units <- rep("", columns)
+  if (!is.null(names) && are_units(names)) {
+    units <- names
+    names <- header_line(first - 2)
+  }
+  if (is.null(names)) names <- paste("column", seq_len(columns))
+
+  # units as part of the name, e.g. force (N) or force [N]
+  pattern <- "^(.*[^ ]) *[[(]([^])]*)[])]$"
+  combined <- grepl(pattern, names)
+  units[combined] <- sub(pattern, "\\2", names[combined])
+  names[combined] <- sub(pattern, "\\1", names[combined])
+  units <- trimws(gsub("[][()]", "", units))
+  names[!nzchar(names)] <- paste("column", which(!nzchar(names)))
+  names(data) <- make.unique(names)
+
+  for (i in seq_len(columns)) {
+    if (nzchar(units[i])) attr(data[[i]], "label") <- units[i]
+  }
+  # columns without any data
+  data <- data[vapply(data, function(x) any(!is.na(x)), logical(1))]
+
+  list(
+    "data" = data, "separator" = separator, "decimal" = decimal,
+    "skipped" = length(lines) - nrow(data)
+  )
+}
+
+#' Guess the columns used for x and y
+guess_columns <- function(names) {
+  find <- function(patterns, other) {
+    for (pattern in patterns) {
+      found <- setdiff(grep(pattern, names, ignore.case = TRUE), other)
+      if (length(found) > 0) return(found[1])
+    }
+    setdiff(seq_along(names), other)[1]
+  }
+  y <- find(c("stress|spannung", "force|load|kraft|last", "moment|torque"), 1)
+  x <- find(c("strain|dehnung", "extenso", "displ|disp|weg|deflection|durchbiegung"), y)
+  names[c(x, y)]
+}
