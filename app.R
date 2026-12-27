@@ -3,6 +3,13 @@
 library(shiny)
 library(bslib)
 library(ggplot2)
+
+# shinylive adds sdarr as a library in a folder of the same name. This folder would be
+# mistaken for the package, so search inside of it first.
+sdarr_library <- "/shinylive/webr/packages/sdarr"
+if (dir.exists(file.path(sdarr_library, "sdarr"))) {
+  .libPaths(c(sdarr_library, .libPaths()))
+}
 library(sdarr)
 
 reference_links <- list(

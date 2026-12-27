@@ -27,6 +27,9 @@ def find_app(page, timeout=600):
                     return frame
             except Exception:  # the frame was replaced while loading
                 pass
+        text = page.locator("body").inner_text()
+        if "Error starting app" in text:
+            raise RuntimeError(text)
         page.wait_for_timeout(1000)
     raise TimeoutError("The app did not start.")
 
@@ -74,6 +77,12 @@ def run(page):
     page.screenshot(path=folder / "evaluation.png")
     print(result.inner_text())
     assert result.inner_text() == "All quality metrics passed"
+
+    # plots are drawn again for another size
+    page.set_viewport_size({"width": 1200, "height": 1000})
+    page.wait_for_timeout(3000)
+    errors = app.locator(".shiny-output-error:visible")
+    assert errors.count() == 0, errors.first.inner_text()
 
     app.check("#include_data")
     page.wait_for_timeout(1000)
