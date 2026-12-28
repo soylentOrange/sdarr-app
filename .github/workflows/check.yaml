@@ -1,0 +1,63 @@
+# Check the package and test the command line and the local app on Windows, macOS, and Linux.
+name: Check package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} (${{ matrix.r }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, r: release}
+          - {os: macos-latest, r: release}
+          - {os: ubuntu-latest, r: release}
+          - {os: ubuntu-latest, r: oldrel-1}
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.r }}
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: |
+            any::rcmdcheck
+            local::.
+          needs: check
+
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          args: 'c("--no-manual")'
+
+      - name: Test the command line and the app
+        run: Rscript tools/test_installation.R
+
+      - name: Show the results
+        if: always()
+        shell: bash
+        run: |
+          file=$(ls sdarrapp_test/test_*.txt)
+          { echo '```'; cat "$file"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test_${{ matrix.os }}_${{ matrix.r }}
+          path: sdarrapp_test
+          if-no-files-found: ignore
+          retention-days: 3

@@ -211,7 +211,7 @@ save_pdf <- function(html, file, browser = find_browser()) {
 #' cli("--help")
 #'
 #' @export
-cli <- function(arguments = commandArgs(trailingOnly = TRUE)) {
+cli <- function(arguments = c(edition_argument(), commandArgs(trailingOnly = TRUE))) {
   status <- tryCatch(run_cli(arguments), error = function(e) {
     message("Error: ", conditionMessage(e))
     1
@@ -219,6 +219,17 @@ cli <- function(arguments = commandArgs(trailingOnly = TRUE)) {
   # only when started by Rscript, not in tests or examples
   if (missing(arguments) && !interactive()) quit(save = "no", status = status)
   invisible(status)
+}
+
+#' The option `-e` is taken by Rscript when it is the first one after the call of `cli()`,
+#' as further code to run. The edition would be ignored without any message.
+#' @noRd
+edition_argument <- function(call = commandArgs()) {
+  call <- call[seq_len(match("--args", call, nomatch = length(call) + 1) - 1)]
+  code <- call[which(call == "-e") + 1]
+  position <- match(TRUE, grepl("cli(", code, fixed = TRUE), nomatch = length(code))
+  values <- code[-seq_len(position)]
+  if (length(values) == 0) character() else as.character(rbind("-e", values))
 }
 
 run_cli <- function(arguments) {

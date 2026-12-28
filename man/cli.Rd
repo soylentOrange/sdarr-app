@@ -4,7 +4,7 @@
 \alias{cli}
 \title{Evaluate test records from the command line}
 \usage{
-cli(arguments = commandArgs(trailingOnly = TRUE))
+cli(arguments = c(edition_argument(), commandArgs(trailingOnly = TRUE)))
 }
 \arguments{
 \item{arguments}{command line arguments}

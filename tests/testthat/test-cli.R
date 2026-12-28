@@ -33,6 +33,14 @@ test_that("a folder is evaluated", {
   )
 })
 
+test_that("the edition is found when it was taken by Rscript", {
+  call <- c("R", "--no-echo", "-e", "sdarrapp::cli()")
+  expect_equal(edition_argument(c(call, "--args", "-p", ".", "-e", "2018")), character())
+  expect_equal(edition_argument(c(call, "-e", "2018", "--args", "-p", ".")), c("-e", "2018"))
+  expect_equal(edition_argument(c(call, "-e", "2018")), c("-e", "2018"))
+  expect_equal(edition_argument(c("R", "--no-echo", "-e", "testthat::test_local()")), character())
+})
+
 test_that("results are combined with the layout of pySDAR", {
   record <- readLines(example_file())
   folder <- local_folder(list("a.csv" = record, "b.csv" = record))

@@ -133,6 +133,15 @@ when the relative deviation is 1e-6 or less.
   [pySDAR](https://sourceforge.net/projects/pysdar/). The file is not part of this
   repository. It is available from ASTM and with the validation data of pySDAR.
 
+`tools/test_installation.R` tests the installed package with several file formats, the options
+of the command line, and the reports. It runs on Windows, macOS, and Linux without further
+packages. A folder with File 01, the round robin data sets, or the TENSTAND data files can be
+added to compare their slopes with pySDAR:
+
+```
+Rscript tools/test_installation.R path/to/reference/data
+```
+
 ## Version of sdarr
 
 The app is made for a fixed release of sdarr, currently
