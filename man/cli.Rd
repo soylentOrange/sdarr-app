@@ -15,7 +15,7 @@ The exit status, invisibly: 0 when all of the test records were evaluated and
 }
 \description{
 Evaluates one or more test records and saves the reports and the results as csv files.
-The options of pySDAR are supported, so that it can be replaced in scripts.
+The names of the options are the same as for pySDAR, some are added.
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{Rscript -e "sdarrapp::cli()" --help
 Rscript -e "sdarrapp::cli()" -p test/data -f ASTM_01.csv --xdata Strain --ydata Load -o .
@@ -23,15 +23,16 @@ Rscript -e "sdarrapp::cli()" -p test/data -f ASTM_01.csv --xdata Strain --ydata 
 }
 \details{
 All files in the folder are evaluated when no file is given. The names of the columns are
-detected for each of the files unless they are given. The results are saved for each of the test records as
-\verb{<name>_output.html} and \verb{<name>_output.csv}, or as \code{sdar_output.html} and
+detected for each of the files unless they are given. The results are saved for each of the
+test records as \verb{<name>_output.html} and \verb{<name>_output.csv}, or as \code{sdar_output.html} and
 \code{sdar_output.csv} for all of them with the option \code{--combine}.
 
 Files that can not be evaluated are reported, the others are not affected. The exit
 status is 1 in this case. Failed quality checks do not change the exit status.
 
-The csv files have the layout of pySDAR with the option \code{--pysdar}. This needs the
-edition of 2018, which is the one used by pySDAR.
+The csv files have the layout of pySDAR with the option \code{--pysdar}. It does not change the
+evaluation, so add \verb{--edition 2018} to use the same edition as pySDAR. The percentages of
+the digital resolution are empty for the edition of 2025, which does not define them.
 }
 \examples{
 cli("--help")

@@ -55,7 +55,7 @@ cli_help <- c(
   "                          Chromium",
   "      --include-data      Include the test records in the html report",
   "      --lab NAME          Name of the lab, shown in the report",
-  "      --pysdar            Save the csv file with the layout of pySDAR, uses the edition of 2018",
+  "      --pysdar            Save the csv file with the layout of pySDAR",
   "",
   "Other:",
   "      --verify            Compare the results of a built-in test record with known values",
@@ -182,7 +182,7 @@ save_pdf <- function(html, file, browser = find_browser()) {
 #'
 #' @description
 #' Evaluates one or more test records and saves the reports and the results as csv files.
-#' The options of pySDAR are supported, so that it can be replaced in scripts.
+#' The names of the options are the same as for pySDAR, some are added.
 #'
 #' ```
 #' Rscript -e "sdarrapp::cli()" --help
@@ -191,15 +191,16 @@ save_pdf <- function(html, file, browser = find_browser()) {
 #'
 #' @details
 #' All files in the folder are evaluated when no file is given. The names of the columns are
-#' detected for each of the files unless they are given. The results are saved for each of the test records as
-#' `<name>_output.html` and `<name>_output.csv`, or as `sdar_output.html` and
+#' detected for each of the files unless they are given. The results are saved for each of the
+#' test records as `<name>_output.html` and `<name>_output.csv`, or as `sdar_output.html` and
 #' `sdar_output.csv` for all of them with the option `--combine`.
 #'
 #' Files that can not be evaluated are reported, the others are not affected. The exit
 #' status is 1 in this case. Failed quality checks do not change the exit status.
 #'
-#' The csv files have the layout of pySDAR with the option `--pysdar`. This needs the
-#' edition of 2018, which is the one used by pySDAR.
+#' The csv files have the layout of pySDAR with the option `--pysdar`. It does not change the
+#' evaluation, so add `--edition 2018` to use the same edition as pySDAR. The percentages of
+#' the digital resolution are empty for the edition of 2025, which does not define them.
 #'
 #' @param arguments command line arguments
 #'
@@ -239,11 +240,8 @@ run_cli <- function(arguments) {
   }
 
   pysdar <- isTRUE(options$pysdar)
-  edition <- if (!is.null(options$edition)) options$edition else if (pysdar) "2018" else default_edition
+  edition <- if (is.null(options$edition)) default_edition else options$edition
   if (!edition %in% c("2018", "2025")) stop("The edition has to be 2018 or 2025.", call. = FALSE)
-  if (pysdar && edition != "2018") {
-    stop("The layout of pySDAR is only available for the edition of 2018.", call. = FALSE)
-  }
   header <- to_value(options$header, "the line with the names")
   offset <- to_value(options$offset, "the offset")
   browser <- if (isTRUE(options$pdf)) find_browser()

@@ -5,8 +5,8 @@
   differ between the files. Files that can not be evaluated are reported, the others are not
   affected.
 * The app can be installed as the R package `sdarrapp` and started with `run_app()`.
-* Added a command line interface with the options of pySDAR. The csv files can be saved with
-  the layout of pySDAR.
+* Added a command line interface. The names of the options are the same as for pySDAR, and the
+  csv files can be saved with its layout.
 * The plot of the Ramberg-Osgood fit shows the vicinity of the yield point, and the data used
   for the slope, and for the yield point and the exponent. The exponent can also be found from
   the whole curve.

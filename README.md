@@ -79,12 +79,25 @@ Rscript -e "sdarrapp::cli()" -p test/data -o results --combine --pdf
 
 The exit status is 1 when a file can not be evaluated, the other files are not affected.
 
-## Replacing pySDAR
+## Csv files
 
-The options of [pySDAR](https://sourceforge.net/projects/pysdar/) are supported. Add
-`--pysdar` to get csv files with the same layout, also for `--combine`. This selects the
-edition of 2018, which is used by pySDAR. The results agree for File 01 of the Reference
-Data Set and for the
+The csv file has one row for each of the results with its value, unit, limit, and check. With
+`--combine`, it has one column for each of the test records and the checks are added below. The
+name of the test record, the edition of ASTM E3076, and the version of sdarr are always given.
+
+## Comparison with pySDAR
+
+The app is a faster alternative to [pySDAR](https://sourceforge.net/projects/pysdar/) based on
+sdarr. The options have the same names, some are added. There are two differences in the results:
+
+* The edition of 2025 is used by default, pySDAR uses the edition of 2018. Add `--edition 2018` to
+  compare the quality metrics. The slope does not depend on the edition.
+* The csv files have another layout, see above. Add `--pysdar` to get the layout of pySDAR, e.g.
+  for existing scripts. It has no units, limits, edition, or results of the Ramberg-Osgood fit.
+  The percentages of the digital resolution are empty for the edition of 2025, which does not
+  define them.
+
+With the edition of 2018, the results agree for File 01 of the Reference Data Set and for the
 [round robin data sets](https://soylentorange.github.io/sdarr/articles/round_robin_validation.html),
 except for the check of the digital resolution of three data sets, for which the edition of
 2018 allows two interpretations.

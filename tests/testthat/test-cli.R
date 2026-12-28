@@ -42,7 +42,17 @@ test_that("results are combined with the layout of pySDAR", {
   expect_equal(names(values)[-1], c("a", "b"))
   expect_equal(nrow(values), 29)
   expect_equal(values$a, values$b)
-  expect_error(run_cli(c("--pysdar", "-e", "2025")), "only available for the edition of 2018")
+
+  # the edition of 2025 is used by default, it does not define the percentages
+  percentages <- grepl("^%", values[[1]])
+  expect_equal(sum(percentages), 4)
+  expect_true(all(values$a[percentages] %in% c("", NA)))
+  expect_false(any(values$a[!percentages] %in% c("", NA)))
+  run("-p", folder, "-o", folder, "--combine", "--pysdar", "-e", "2018")
+  former <- utils::read.csv(file.path(folder, "sdar_output.csv"), check.names = FALSE)
+  expect_equal(former[[1]], values[[1]])
+  expect_false(any(former$a %in% c("", NA)))
+  expect_equal(former$a[former[[1]] == "Final slope"], values$a[values[[1]] == "Final slope"])
 
   # a single test record without the option --combine
   run("-p", folder, "-f", "a.csv", "-o", folder, "--pysdar")

@@ -25,6 +25,7 @@ combined_values <- function(evaluations) {
     checks <- values[!is.na(values$check), ]
     rbind(
       general("Edition", settings$edition),
+      general("Version of sdarr", as.character(utils::packageVersion("sdarr"))),
       general("Column of x", settings$x), general("Column of y", settings$y),
       general("Unit of x", settings$x_unit), general("Unit of y", settings$y_unit),
       if (!is.null(settings$offset)) {
@@ -69,8 +70,9 @@ write_values <- function(evaluations, file) {
 #' Results with the names and in the order of the csv files of pySDAR
 #'
 #' @description
-#' pySDAR uses the edition of 2018. The indices start at 0, the upper one is the first
-#' point after the fit range.
+#' The indices start at 0, the upper one is the first point after the fit range. The
+#' percentages of the digital resolution are not defined by the edition of 2025. Their rows
+#' are kept without a value.
 #' @noRd
 pysdar_values <- function(evaluation) {
   result <- sdar_result(evaluation$result)
@@ -94,13 +96,15 @@ pysdar_values <- function(evaluation) {
     if (isTRUE(checks$check[checks$parameter == parameter])) "True" else "False"
   }
 
+  percentage <- function(value) if (is.null(value)) "" else exact_text(value)
+
   c(
     "Relative x-resolution" = exact_text(resolution$x$Relative_resolution),
-    "% at x-resolution" = exact_text(resolution$x$Percent_at_this_resolution),
-    "% in zeroth bin x" = exact_text(resolution$x$Percent_in_zeroth_bin),
+    "% at x-resolution" = percentage(resolution$x$Percent_at_this_resolution),
+    "% in zeroth bin x" = percentage(resolution$x$Percent_in_zeroth_bin),
     "Relative y-resolution" = exact_text(resolution$y$Relative_resolution),
-    "% at y-resolution" = exact_text(resolution$y$Percent_at_this_resolution),
-    "% in zeroth bin y" = exact_text(resolution$y$Percent_in_zeroth_bin),
+    "% at y-resolution" = percentage(resolution$y$Percent_at_this_resolution),
+    "% in zeroth bin y" = percentage(resolution$y$Percent_in_zeroth_bin),
     "Relative noise x" = exact_text(noise$x$Relative_noise),
     "Relative noise y" = exact_text(noise$y$Relative_noise),
     "1st Quartile relative residual slope" = exact_text(first$relative_residual_slope),
