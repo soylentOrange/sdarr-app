@@ -26,6 +26,7 @@ Imports:
     rlang,
     sdarr (>= 0.10.2),
     shiny,
+    stats,
     tools,
     utils
 Suggests:

@@ -65,9 +65,11 @@ Rscript -e "sdarrapp::cli()" -p test/data -o results --combine --pdf
 | `-f`, `--filename` | file in this folder, can be repeated |
 | `-x`, `--xdata` and `-y`, `--ydata` | names of the columns |
 | `-r`, `--row-with-header-names` | line with the names of the columns |
+| `--x-unit`, `--y-unit` | units, default: as given in the file |
 | `-o`, `--output-path` | folder for the results |
 | `-e`, `--edition` | edition of ASTM E3076, `2025` (default) or `2018` |
 | `--ramberg-osgood`, `--offset` | Ramberg-Osgood fit and its plastic deformation at the yield point |
+| `--whole-curve` | find the exponent of this fit from the whole curve |
 | `-c`, `--combine` | a single report and csv file for all test records |
 | `--pdf` | save the report as pdf, needs Chrome, Edge, or Chromium |
 | `--include-data` | include the test records in the html report |
@@ -93,10 +95,18 @@ The report is a single html file. Test records are only included on request, the
 saved from the report as csv file and opened in the app to repeat the evaluation. *Print or
 save as PDF* uses the print dialog of the browser.
 
-Several test records are evaluated with the same columns and settings. The report starts with
+Several test records are evaluated with the same settings. The names of their columns may
+differ, they are detected and can be changed before the evaluation. The report starts with
 an overview in this case, and the csv file has one column for each of the test records.
 
-The Ramberg-Osgood fit is an addition by sdarr and not part of ASTM E3076.
+The Ramberg-Osgood fit is an addition by sdarr and not part of ASTM E3076. Its exponent
+describes the vicinity of the yield point by default. It can also be found from the whole curve
+up to the maximum, which is closer to the test record for large strains, but may deviate around
+the yield point. A single exponent can not describe both for some materials.
+
+The plastic deformation at the yield point is given in units of x, e.g. 0.2 for strains in %.
+The app gives a hint when strains above 1 have a unit like mm/mm. This is the case for File 01 of
+the ASTM Reference Data Set: its strains seem to be given in %, although the file states in/in.
 
 ## Verify installation
 

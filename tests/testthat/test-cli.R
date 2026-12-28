@@ -25,7 +25,7 @@ test_that("a folder is evaluated", {
   folder <- local_folder(list("a.csv" = record, "b.dat" = record, "broken.txt" = "text"))
   result <- run("-p", folder, "-o", file.path(folder, "results"))
   expect_equal(result$status, 1)
-  expect_match(result$output, "a.csv: slope .* MPa, all quality metrics passed", all = FALSE)
+  expect_match(result$output, "a.csv: strain \\(x\\), stress \\(y\\), slope .* MPa, all quality metrics passed", all = FALSE)
   expect_match(result$output, "broken.txt: not evaluated", all = FALSE)
   expect_setequal(
     list.files(file.path(folder, "results")),

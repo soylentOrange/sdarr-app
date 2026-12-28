@@ -12,6 +12,9 @@ cli_options <- list(
   lab = list(flags = "--lab", value = TRUE),
   offset = list(flags = "--offset", value = TRUE),
   fit = list(flags = "--ramberg-osgood", value = FALSE),
+  whole_curve = list(flags = "--whole-curve", value = FALSE),
+  x_unit = list(flags = "--x-unit", value = TRUE),
+  y_unit = list(flags = "--y-unit", value = TRUE),
   combine = list(flags = c("-c", "--combine"), value = FALSE),
   include_data = list(flags = "--include-data", value = FALSE),
   pdf = list(flags = "--pdf", value = FALSE),
@@ -34,11 +37,16 @@ cli_help <- c(
   "  -y, --ydata NAME        Name of the column for y, default: detect",
   "  -r, --row-with-header-names NUMBER",
   "                          Line with the names of the columns, default: detect",
+  "      --x-unit UNIT       Unit of x, default: as given in the file",
+  "      --y-unit UNIT       Unit of y, default: as given in the file",
   "",
   "Evaluation:",
   "  -e, --edition YEAR      Edition of ASTM E3076, 2025 (default) or 2018",
   "      --ramberg-osgood    Add a Ramberg-Osgood fit, not part of ASTM E3076",
-  "      --offset VALUE      Plastic deformation at the yield point for this fit, in units of x",
+  "      --offset VALUE      Plastic deformation at the yield point for this fit, in units of x,",
+  "                          default: 0.2 when the unit of x is %, 0.002 otherwise",
+  "      --whole-curve       Find the exponent of this fit from the whole curve up to the",
+  "                          maximum instead of the vicinity of the yield point",
   "",
   "Output:",
   "  -o, --output-path PATH  Folder for the results, default: current folder",
@@ -182,8 +190,8 @@ save_pdf <- function(html, file, browser = find_browser()) {
 #' ```
 #'
 #' @details
-#' All files in the folder are evaluated when no file is given. They are evaluated with
-#' the same columns and settings. The results are saved for each of the test records as
+#' All files in the folder are evaluated when no file is given. The names of the columns are
+#' detected for each of the files unless they are given. The results are saved for each of the test records as
 #' `<name>_output.html` and `<name>_output.csv`, or as `sdar_output.html` and
 #' `sdar_output.csv` for all of them with the option `--combine`.
 #'
@@ -245,14 +253,11 @@ run_cli <- function(arguments) {
   }
 
   files <- find_files(options)
-  records <- read_records(files, header = header)
-  readable <- succeeded(records)
-  # columns are detected for the first test record
-  columns <- if (length(readable) > 0) guess_columns(names(readable[[1]]$data)) else c("", " ")
-  evaluations <- evaluate_records(records, list(
-    "x" = if (is.null(options$xdata)) columns[1] else options$xdata,
-    "y" = if (is.null(options$ydata)) columns[2] else options$ydata,
-    "edition" = edition, "fit" = isTRUE(options$fit) || !is.null(offset), "offset" = offset
+  # columns are detected for each of the test records when they are not given
+  evaluations <- evaluate_records(read_records(files, header = header), list(
+    "x" = options$xdata, "y" = options$ydata,
+    "x_unit" = options$x_unit, "y_unit" = options$y_unit, "edition" = edition, "fit" = isTRUE(options$fit) || !is.null(offset) || isTRUE(options$whole_curve),
+    "offset" = offset, "whole_curve" = options$whole_curve
   ))
   for (evaluation in evaluations) cat(cli_line(evaluation), "\n", sep = "")
   valid <- succeeded(evaluations)
@@ -297,7 +302,8 @@ cli_line <- function(evaluation) {
   slope <- value_text(table[table$parameter == "Final slope", ])
   checks <- check_summary(evaluation)
   paste0(
-    evaluation$name, ": slope ", slope, ", ",
-    if (checks$failed == 0) "all quality metrics passed" else paste("quality metrics:", checks$text)
+    evaluation$name, ": ", columns_text(evaluation), ", slope ", slope, ", ",
+    if (checks$failed == 0) "all quality metrics passed" else paste("quality metrics:", checks$text),
+    if (!is.null(evaluation$hint)) paste0("\n  ", evaluation$hint, " Use --x-unit % in this case.")
   )
 }

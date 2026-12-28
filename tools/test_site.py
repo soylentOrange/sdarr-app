@@ -92,17 +92,19 @@ def run(page):
     assert "data:text/csv;base64," in report
     assert "68973.8" in save(page, app, "#values", "values.csv")
 
-    # several files, one of them can not be read
+    # several files, with other names of the columns, one of them can not be read
     record = Path(__file__).parents[1] / "inst/app/data/verification_record.csv"
     files = [
         {"name": name, "mimeType": "text/csv", "buffer": content}
         for name, content in (
-            ("first.csv", record.read_bytes()), ("second.csv", record.read_bytes()),
+            ("first.csv", record.read_bytes()),
+            ("second.csv", record.read_bytes().replace(b"strain", b"X").replace(b"stress", b"Y")),
             ("broken.csv", b"no numbers"),
         )
     ]
     app.locator("#file").set_input_files(files)
     app.locator("table.files").wait_for(timeout=60_000)
+    app.locator(".group", has_text="second.csv").wait_for(timeout=60_000)
     page.wait_for_timeout(1000)
     app.click("#evaluate")
     result = app.locator("#main .verdict", has_text="test records")

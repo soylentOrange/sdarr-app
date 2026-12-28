@@ -56,7 +56,8 @@ app_ui <- function() {
           "input.fit",
           numericInput("offset", "Plastic deformation at the yield point (in units of x)",
             value = default_offset(""), min = 0, step = 0.001
-          )
+          ),
+          checkboxInput("whole_curve", "Exponent from the whole curve")
         ),
         tags$details(
           tags$summary("File format and units"),
@@ -79,6 +80,8 @@ app_ui <- function() {
       tags$link(rel = "stylesheet", href = "sdarr-app/app.css"),
       tags$script(src = "sdarr-app/print.js")
     ),
+    uiOutput("hints"),
+    conditionalPanel("!output.detail", uiOutput("groups")),
     uiOutput("main"),
     tags$footer(
       class = "app-footer",

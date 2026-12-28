@@ -57,3 +57,11 @@ table.about th { font-weight: 400; color: #565d66; }
 .record-link { padding: 0; font: inherit; text-align: left; vertical-align: baseline; }
 table.files { margin-top: 1rem; }
 .overview td:first-child { min-width: 13rem; overflow-wrap: anywhere; }
+.groups { margin-bottom: 1.5rem; }
+.groups h2 { font-size: 1.15rem; font-weight: 700; margin: 0 0 .5rem; }
+.group { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0 .75rem; max-width: 52rem;
+  border-top: 1px solid #dfe3e6; padding-top: .5rem; }
+.group legend { float: left; grid-column: 1 / -1; font-size: 1rem; font-weight: 700; margin-bottom: .4rem; }
+.group .form-group { margin-bottom: .6rem; }
+.message.hint { color: #1b1f24; background: #fdf6e3; border-color: #b7791f; }
+.message.hint .btn { margin-left: .75rem; }

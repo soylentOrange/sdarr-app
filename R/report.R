@@ -96,7 +96,7 @@ changed_settings <- function(settings) {
     if (!is.null(offset)) {
       paste0("the Ramberg-Osgood fit", if (offset != default_offset(settings$x_unit)) {
         paste(" with a plastic deformation of", format(offset, digits = 15), "at the yield point")
-      })
+      }, if (isTRUE(settings$whole_curve)) " and the exponent from the whole curve")
     }
   )
   if (length(changed) > 0) paste0(" Select ", paste(changed, collapse = " and "), " there.")
@@ -159,32 +159,44 @@ check_summary <- function(evaluation) {
   list("failed" = failed, "count" = count, "text" = text)
 }
 
+#' Names of the columns used, "" for test records with an error
+#' @noRd
+columns_text <- function(evaluation) {
+  settings <- evaluation$settings
+  if (is.null(settings)) "" else paste0(settings$x, " (x), ", settings$y, " (y)")
+}
+
 #' Summary of several test records
 #'
 #' @param link function to change the names of the test records to links
 #' @noRd
 overview_table <- function(evaluations, link = function(i, name) name) {
   tags <- htmltools::tags
+  columns <- vapply(evaluations, columns_text, "")
+  # columns are only shown when they differ
+  differ <- length(unique(columns[nzchar(columns)])) > 1
   rows <- lapply(seq_along(evaluations), function(i) {
     evaluation <- evaluations[[i]]
     if (!is.null(evaluation$error)) {
       return(tags$tr(
         tags$td(evaluation$name),
-        tags$td(class = "fail", colspan = 2, paste("Not evaluated:", evaluation$error))
+        tags$td(class = "fail", colspan = 2 + differ, paste("Not evaluated:", evaluation$error))
       ))
     }
     table <- sdarr::sdar_report(evaluation$result)$table
     slope <- table[table$parameter == "Final slope", ]
     checks <- check_summary(evaluation)
     tags$tr(
-      tags$td(link(i, evaluation$name)), tags$td(class = "number", value_text(slope)),
+      tags$td(link(i, evaluation$name)), if (differ) tags$td(columns[i]),
+      tags$td(class = "number", value_text(slope)),
       tags$td(class = if (checks$failed == 0) "pass" else "fail", checks$text)
     )
   })
   tags$table(
     class = "values overview",
     tags$thead(tags$tr(
-      tags$th(scope = "col", "Test record"), tags$th(scope = "col", class = "number", "Final slope"),
+      tags$th(scope = "col", "Test record"), if (differ) tags$th(scope = "col", "Columns"),
+      tags$th(scope = "col", class = "number", "Final slope"),
       tags$th(scope = "col", "Quality metrics")
     )),
     tags$tbody(rows)
@@ -214,14 +226,14 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
     tags$table(
       class = "head",
       line("Specimen", evaluation$specimen), line("Lab", lab), line("Date", report$date),
-      line("Test record", evaluation$name)
+      line("Test record", evaluation$name), line("Columns", columns_text(evaluation))
     ),
     subheading("Slope determination results"),
     report_table(report, "results"),
     subheading("Quality metrics"),
     report_table(report, "metrics"),
     subheading("Remarks"),
-    tags$ul(lapply(report$remarks, tags$li)),
+    tags$ul(lapply(c(evaluation$hint, report$remarks), tags$li)),
     subheading("Plots"),
     tags$div(
       class = "plots",
@@ -244,15 +256,16 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
         subheading("Ramberg-Osgood fit"),
         tags$p(
           "This fit is an addition by sdarr and not part of ASTM E3076.",
-          "It uses the final slope from above."
+          "It uses the final slope from above.", range_text(evaluation)
         ),
         if (length(evaluation$notes) > 0) tags$ul(lapply(evaluation$notes, tags$li)),
         if (!is.null(result$ramberg_osgood)) {
           htmltools::tagList(
             report_table(report, "ramberg_osgood"),
             embedded_plot(
-              record_plot(result, "ramberg-osgood"),
-              "Test record with the Ramberg-Osgood fit and the yield point"
+              record_plot(result, "ramberg-osgood", range = evaluation$range),
+              "Test record with the Ramberg-Osgood fit, the yield point, and the ranges used",
+              height = 4
             )
           )
         }

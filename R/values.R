@@ -25,7 +25,13 @@ combined_values <- function(evaluations) {
     checks <- values[!is.na(values$check), ]
     rbind(
       general("Edition", settings$edition),
+      general("Column of x", settings$x), general("Column of y", settings$y),
       general("Unit of x", settings$x_unit), general("Unit of y", settings$y_unit),
+      if (!is.null(settings$offset)) {
+        general("Plastic deformation used for the exponent",
+          paste(signif(evaluation$range, 3), collapse = " to ")
+        )
+      },
       cbind(values[c("section", "parameter", "unit", "limit")], "text" = exact_text(values$value)),
       data.frame("section" = "Checks", "parameter" = c(checks$parameter, "All quality metrics"),
         "unit" = "", "limit" = "", "text" = c(checks$check, all(checks$check))

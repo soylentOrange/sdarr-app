@@ -22,8 +22,8 @@ Rscript -e "sdarrapp::cli()" -p test/data -f ASTM_01.csv --xdata Strain --ydata 
 }\if{html}{\out{</div>}}
 }
 \details{
-All files in the folder are evaluated when no file is given. They are evaluated with
-the same columns and settings. The results are saved for each of the test records as
+All files in the folder are evaluated when no file is given. The names of the columns are
+detected for each of the files unless they are given. The results are saved for each of the test records as
 \verb{<name>_output.html} and \verb{<name>_output.csv}, or as \code{sdar_output.html} and
 \code{sdar_output.csv} for all of them with the option \code{--combine}.
 
