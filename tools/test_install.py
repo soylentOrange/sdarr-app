@@ -96,6 +96,7 @@ def evaluate_example(page):
     app.click("#evaluate")
     app.locator("#main .verdict").wait_for(timeout=120_000)
     assert "All quality metrics passed" in app.locator("#main .verdict").inner_text()
+    app.locator("#plot_final img").wait_for(timeout=120_000)
 
 
 def run(context, server, url):
@@ -142,7 +143,8 @@ def run(context, server, url):
     print(f"Version {old} is still used after all windows were closed")
 
     # an incomplete update does not change anything
-    file = newer / "app.json"  # files that did not change are not loaded again
+    # other files may be the same in both versions, they are not loaded again
+    file = newer / "index.html"
     content = file.read_bytes()
     file.write_bytes(content + b"\n")
     page.locator("#notice button", has_text="Update").click()

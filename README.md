@@ -1,4 +1,4 @@
-# sdarr-app
+# sdarr-app <a href="https://soylentorange.github.io/sdarr-app/"><img src="tools/web/icon_512.png" align="right" height="100" alt="Open sdarr-app" /></a>
 
 sdarr-app determines the slope of the linear region of a test record according to ASTM E3076,
 for example Young's modulus from a tensile test. It can also determine the yield point. All
