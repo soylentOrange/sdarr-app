@@ -66,13 +66,13 @@ def run(page):
 
     app.click("#example")
     app.locator("#preview img").wait_for(timeout=120_000)
-    app.check("#fit")
+    app.check("#yield")
     page.wait_for_timeout(1000)
     app.click("#evaluate")
     result = app.locator("#main .verdict")
     result.wait_for(timeout=120_000)
     app.locator("#plot_final img").wait_for(timeout=120_000)
-    app.locator("#plot_fit img").wait_for(timeout=120_000)
+    app.locator("#plot_yield img").wait_for(timeout=120_000)
     page.wait_for_timeout(1000)
     page.screenshot(path=folder / "evaluation.png")
     print(result.inner_text())
@@ -87,7 +87,7 @@ def run(page):
     app.check("#include_data")
     page.wait_for_timeout(1000)
     report = save(page, app, "#report", "report.html")
-    assert "68974 MPa" in report and "Exponent n" in report
+    assert "68974 MPa" in report and "Offset method" in report
     assert report.count("data:image/png;base64,") == 5
     assert "data:text/csv;base64," in report
     assert "68973.8" in save(page, app, "#values", "values.csv")

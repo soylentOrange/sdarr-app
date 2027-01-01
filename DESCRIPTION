@@ -23,6 +23,8 @@ Imports:
     grDevices,
     htmltools,
     jsonlite,
+    later,
+    promises,
     rlang,
     sdarr (>= 0.10.2),
     shiny,

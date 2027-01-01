@@ -27,10 +27,10 @@ result_view <- function(evaluation, back = NULL) {
       div(
         navset_underline(
           id = "plots",
-          nav_panel("Final fit", plotOutput("plot_final", height = "420px")),
-          nav_panel("Residuals", plotOutput("plot_residuals", height = "420px")),
-          nav_panel("Truncation", plotOutput("plot_tangency", height = "420px")),
-          nav_panel("Test record", plotOutput("plot_record", height = "420px"))
+          nav_panel("Final fit", imageOutput("plot_final", height = "420px")),
+          nav_panel("Residuals", imageOutput("plot_residuals", height = "420px")),
+          nav_panel("Truncation", imageOutput("plot_tangency", height = "420px")),
+          nav_panel("Test record", imageOutput("plot_record", height = "420px"))
         ),
         h2("Remarks"),
         tags$ul(lapply(report$remarks, tags$li))
@@ -42,17 +42,20 @@ result_view <- function(evaluation, back = NULL) {
         report_table(report, "metrics")
       )
     ),
-    if (!is.null(evaluation$settings$offset)) {
+    if (isTRUE(evaluation$settings$add_yield)) {
       tags$section(
         class = "extra",
-        h2("Ramberg-Osgood fit"),
-        p("This fit is an addition by sdarr and not part of ASTM E3076.", range_text(evaluation)),
+        h2("Additional evaluation: yield point"),
+        yield_introduction(evaluation),
         if (length(evaluation$notes) > 0) tags$ul(lapply(evaluation$notes, tags$li)),
-        if (!is.null(result$ramberg_osgood)) {
+        if (!is.null(yield_values(evaluation))) {
           layout_columns(
             col_widths = breakpoints(sm = 12, xl = c(7, 5)),
-            plotOutput("plot_fit", height = "420px"),
-            report_table(report, "ramberg_osgood")
+            imageOutput("plot_yield", height = "420px"),
+            div(
+              yield_table(evaluation),
+              p(yield_text(evaluation))
+            )
           )
         }
       )
@@ -131,7 +134,9 @@ group_inputs <- function(records, id) {
 #' Plot of all test records before the evaluation
 #' @noRd
 preview_plot <- function(records, columns) {
-  label <- function(name, unit) if (nzchar(unit)) paste0(name, " (", unit, ")") else name
+  label <- function(name, unit) {
+    if (nzchar(unit)) paste0(axis_name(name, unit), " (", unit, ")") else name
+  }
   labels <- lapply(columns, function(used) {
     c(label(used$x, used$x_unit), label(used$y, used$y_unit))
   })
@@ -161,6 +166,17 @@ preview_plot <- function(records, columns) {
       # names are listed below the plot
       legend.position = if (count > 1 && count <= 8) "right" else "none"
     )
+}
+
+#' Run a function after the current calls have ended
+#'
+#' Shiny needs many nested calls for each of the outputs. Together with those of ggplot2,
+#' they exceed the limit of Safari for the published app, so plots are drawn separately.
+#' @noRd
+deferred <- function(run) {
+  promises::promise(function(resolve, reject) {
+    later::later(function() tryCatch(resolve(run()), error = reject))
+  })
 }
 
 app_server <- function(input, output, session) {
@@ -230,8 +246,9 @@ app_server <- function(input, output, session) {
   })
   # the default depends on the unit, other values are kept
   observeEvent(input$x_unit, {
+    updateNumericInput(session, "offset", label = offset_label(trimws(input$x_unit)))
     default <- default_offset(trimws(input$x_unit))
-    if (isTRUE(input$offset %in% c(0.2, 0.002)) && input$offset != default) {
+    if (isTRUE(input$offset %in% default_offsets) && !identical(input$offset, default)) {
       updateNumericInput(session, "offset", value = default)
     }
   })
@@ -300,7 +317,7 @@ app_server <- function(input, output, session) {
     })
   })
 
-  # ---- strains that seem to be given in % -----------------------------------------------
+  # ---- values that are too large for a strain -------------------------------------------
   output$hints <- renderUI({
     found <- unique(groups()[!is.na(groups())])
     # only for the test record shown
@@ -311,30 +328,36 @@ app_server <- function(input, output, session) {
       largest <- unlist(lapply(records()[members], function(record) {
         if (used$x %in% names(record$data)) range(as.numeric(record$data[[used$x]]), na.rm = TRUE)
       }))
-      hint <- percent_hint(largest, used$x_unit)
+      hint <- unit_hint(largest, used$x_unit, isTRUE(input$yield))
       if (is.null(hint)) return(NULL)
       several <- length(unique(groups()[!is.na(groups())])) > 1
       div(
         class = "message hint", role = "status",
         if (several) strong(paste0(records()[[members[1]]]$name, if (length(members) > 1) " and others", ": ")),
-        hint, "The slope is not affected, but its unit is, and the offset for the yield point.",
-        tags$button(
-          type = "button", class = "btn btn-sm btn-outline-primary",
-          onclick = sprintf("Shiny.setInputValue('use_percent', %d, {priority: 'event'})", group),
-          "Use % as unit"
-        )
+        hint, "The value of the slope is not affected, but its unit is, and the offset of the",
+        "yield point.",
+        lapply(c("%", "mm"), function(unit) {
+          tags$button(
+            type = "button", class = "btn btn-sm btn-outline-primary",
+            onclick = sprintf(
+              "Shiny.setInputValue('use_unit', {group: %d, unit: '%s'}, {priority: 'event'})",
+              group, unit
+            ),
+            paste("The values are in", unit)
+          )
+        })
       )
     })
   })
-  observeEvent(input$use_percent, {
-    id <- if (input$use_percent == 1) identity else group_id(input$use_percent)
-    updateTextInput(session, id("x_unit"), value = "%")
+  observeEvent(input$use_unit, {
+    id <- if (input$use_unit$group == 1) identity else group_id(input$use_unit$group)
+    updateTextInput(session, id("x_unit"), value = input$use_unit$unit)
   })
 
   # ---- evaluate -------------------------------------------------------------------------
   # results are only shown for the current settings
   observeEvent(
-    list(columns(), input$edition, input$fit, input$offset, input$whole_curve),
+    list(columns(), input$edition, input$yield, input$offset),
     evaluations(NULL)
   )
   observeEvent(input$evaluate, {
@@ -345,24 +368,34 @@ app_server <- function(input, output, session) {
       problem("There is no test record to evaluate.")
       return()
     }
-    if (isTRUE(input$fit) && !isTRUE(input$offset > 0)) {
-      problem("Enter a plastic deformation above 0 for the yield point.")
+    x_unit <- trimws(input$x_unit)
+    if (isTRUE(input$yield) && !isTRUE(input$offset > 0)) {
+      problem(if (is.na(default_offset(x_unit)) && is.na(input$offset)) {
+        paste("Enter an offset for the yield point:", offset_text(x_unit))
+      } else {
+        "Enter an offset above 0 for the yield point."
+      })
       return()
     }
     count <- length(records())
-    fit <- isTRUE(input$fit)
+    yield <- isTRUE(input$yield)
     # the offset is given in the unit of the first test record, others may use %
-    first_default <- default_offset(trimws(input$x_unit))
+    first_default <- default_offset(x_unit)
     settings <- lapply(columns(), function(used) {
-      if (is.null(used) || !fit) return(used)
+      if (is.null(used) || !yield) return(used)
       default <- default_offset(used$x_unit)
-      offset <- input$offset * (if (default == first_default) 1 else default / first_default)
+      offset <- if (used$x_unit == x_unit) {
+        input$offset
+      } else if (is.na(first_default) || is.na(default)) {
+        # can not be converted, e.g. from an extension to a strain
+        default
+      } else {
+        input$offset * default / first_default
+      }
       c(used, list("offset" = offset))
     })
     result <- withProgress(message = "Evaluating", value = 0, {
-      common <- list(
-        "edition" = input$edition, "fit" = fit, "whole_curve" = fit && isTRUE(input$whole_curve)
-      )
+      common <- list("edition" = input$edition, "add_yield" = yield)
       evaluate_records(records(), common, settings,
         progress = function(i) setProgress((i - 0.5) / count, detail = records()[[i]]$name)
       )
@@ -417,7 +450,7 @@ app_server <- function(input, output, session) {
         message,
         h2(if (several) paste(length(records()), "test records") else records()[[1]]$name),
         if (!several) p(file_text(records()[[1]])),
-        plotOutput("preview", height = "420px"),
+        imageOutput("preview", height = "420px"),
         if (several) {
           tags$table(class = "values files", tags$tbody(lapply(records(), function(record) {
             tags$tr(
@@ -447,43 +480,70 @@ app_server <- function(input, output, session) {
     sprintf("%d points, %d lines of header skipped.", nrow(record$data), record$skipped)
   }
 
-  output$preview <- renderPlot(
-    {
-      used <- Filter(Negate(is.null), columns())
-      # the inputs are updated after new files were read
-      req(all(mapply(function(record, used) {
-        all(c(used$x, used$y) %in% names(record$data))
-      }, readable(), used)))
-      preview_plot(readable(), used)
-    },
-    res = 96
-  )
-  show_plot <- function(type) renderPlot(record_plot(current()$result, type), res = 96)
-  output$plot_final <- show_plot("final.fit")
-  output$plot_residuals <- show_plot("residuals")
-  output$plot_tangency <- show_plot("tangency")
-  output$plot_record <- show_plot("record")
-  output$plot_fit <- renderPlot(
-    record_plot(current()$result, "ramberg-osgood", range = current()$range), res = 96
-  )
+  # plots are shown as image files, as renderPlot() does not work in Safari with shinylive
+  show_image <- function(id, alt, draw) {
+    size <- function(side) session$clientData[[paste("output", id, side, sep = "_")]]
+    output[[id]] <- renderImage(
+      {
+        req(size("width") > 0, size("height") > 0)
+        ratio <- session$clientData$pixelratio
+        if (is.null(ratio)) ratio <- 1
+        width <- size("width")
+        height <- size("height")
+        plot <- draw()
+        deferred(function() {
+          list(
+            "src" = plot_file(plot, width * ratio, height * ratio, 96 * ratio),
+            "contentType" = "image/png", "alt" = alt, "width" = width, "height" = height
+          )
+        })
+      },
+      deleteFile = TRUE
+    )
+  }
+  show_image("preview", "Test records", function() {
+    used <- Filter(Negate(is.null), columns())
+    # the inputs are updated after new files were read
+    req(all(mapply(function(record, used) {
+      all(c(used$x, used$y) %in% names(record$data))
+    }, readable(), used)))
+    preview_plot(readable(), used)
+  })
+  show_plot <- function(id, type, alt) {
+    show_image(id, alt, function() record_plot(current(), type))
+  }
+  show_plot("plot_final", "final.fit", "Final fit with the bounds of the fit range")
+  show_plot("plot_residuals", "residuals", "Residuals of the final fit")
+  show_plot("plot_tangency", "tangency", "Truncation of the test record")
+  show_plot("plot_record", "record", "Test record with the final slope")
+  show_plot("plot_yield", "yield", "Test record with the yield point by both methods and the shifted elastic line")
 
   # ---- save -----------------------------------------------------------------------------
   file_name <- function(extension) {
     several <- length(selected()) > 1
     paste0("sdar_", if (several) "results" else file_stem(selected()[[1]]$specimen), extension)
   }
-  make_report <- function(include_data) {
-    count <- length(selected())
-    withProgress(message = "Creating the report", value = 0, {
-      html_report(selected(), input$lab, include_data, progress = function(i) {
-        setProgress((i - 0.5) / count, detail = selected()[[i]]$name)
-      })
+  # calls the function `use` with the report
+  make_report <- function(include_data, use) {
+    evaluations <- selected()
+    lab <- input$lab
+    # inputs are not available later
+    force(include_data)
+    deferred(function() {
+      progress <- Progress$new(session)
+      on.exit(progress$close())
+      progress$set(message = "Creating the report", value = 0)
+      use(html_report(evaluations, lab, include_data, progress = function(i) {
+        progress$set((i - 0.5) / length(evaluations), detail = evaluations[[i]]$name)
+      }))
     })
   }
   output$report <- downloadHandler(
     filename = function() file_name(".html"),
     content = function(file) {
-      writeLines(make_report(isTRUE(input$include_data)), file, useBytes = TRUE)
+      make_report(isTRUE(input$include_data), function(html) {
+        writeLines(html, file, useBytes = TRUE)
+      })
     }
   )
   output$values <- downloadHandler(
@@ -493,9 +553,10 @@ app_server <- function(input, output, session) {
 
   # the browser saves the report as PDF, a link to the data would not work there
   observeEvent(input$print, {
-    session$sendCustomMessage("print_report", list(
-      "html" = make_report(FALSE), "title" = file_name("")
-    ))
+    title <- file_name("")
+    make_report(FALSE, function(html) {
+      session$sendCustomMessage("print_report", list("html" = html, "title" = title))
+    })
   })
 
   # ---- about ----------------------------------------------------------------------------
@@ -518,6 +579,11 @@ app_server <- function(input, output, session) {
       tags$details(
         open = if (!passed) NA,
         tags$summary("Show all values"),
+        p(
+          nrow(comparison), "values are compared. Their selection differs between both test records:",
+          "pySDAR gives the percentages of the edition of 2018, but neither the digital resolution",
+          "of the edition of 2025 nor the number of points in the search range."
+        ),
         tags$table(
           class = "values",
           tags$thead(tags$tr(

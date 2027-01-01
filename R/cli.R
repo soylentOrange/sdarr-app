@@ -11,8 +11,7 @@ cli_options <- list(
   edition = list(flags = c("-e", "--edition"), value = TRUE),
   lab = list(flags = "--lab", value = TRUE),
   offset = list(flags = "--offset", value = TRUE),
-  fit = list(flags = "--ramberg-osgood", value = FALSE),
-  whole_curve = list(flags = "--whole-curve", value = FALSE),
+  yield = list(flags = "--yield", value = FALSE),
   x_unit = list(flags = "--x-unit", value = TRUE),
   y_unit = list(flags = "--y-unit", value = TRUE),
   combine = list(flags = c("-c", "--combine"), value = FALSE),
@@ -42,11 +41,11 @@ cli_help <- c(
   "",
   "Evaluation:",
   "  -e, --edition YEAR      Edition of ASTM E3076, 2025 (default) or 2018",
-  "      --ramberg-osgood    Add a Ramberg-Osgood fit, not part of ASTM E3076",
-  "      --offset VALUE      Plastic deformation at the yield point for this fit, in units of x,",
-  "                          default: 0.2 when the unit of x is %, 0.002 otherwise",
-  "      --whole-curve       Find the exponent of this fit from the whole curve up to the",
-  "                          maximum instead of the vicinity of the yield point",
+  "      --yield             Add the yield point, not part of ASTM E3076",
+  "      --offset VALUE      Plastic deformation at the yield point, in units of x,",
+  "                          default: 0.002, or 0.2 when the unit of x is %. Needed for an",
+  "                          extension or displacement: use 0.002 times the gauge length for a",
+  "                          tensile test",
   "",
   "Output:",
   "  -o, --output-path PATH  Folder for the results, default: current folder",
@@ -265,8 +264,8 @@ run_cli <- function(arguments) {
   # columns are detected for each of the test records when they are not given
   evaluations <- evaluate_records(read_records(files, header = header), list(
     "x" = options$xdata, "y" = options$ydata,
-    "x_unit" = options$x_unit, "y_unit" = options$y_unit, "edition" = edition, "fit" = isTRUE(options$fit) || !is.null(offset) || isTRUE(options$whole_curve),
-    "offset" = offset, "whole_curve" = options$whole_curve
+    "x_unit" = options$x_unit, "y_unit" = options$y_unit, "edition" = edition,
+    "add_yield" = isTRUE(options$yield) || !is.null(offset), "offset" = offset
   ))
   for (evaluation in evaluations) cat(cli_line(evaluation), "\n", sep = "")
   valid <- succeeded(evaluations)
@@ -309,10 +308,19 @@ cli_line <- function(evaluation) {
   }
   table <- sdarr::sdar_report(evaluation$result)$table
   slope <- value_text(table[table$parameter == "Final slope", ])
+  yield <- yield_values(evaluation)
   checks <- check_summary(evaluation)
   paste0(
     evaluation$name, ": ", columns_text(evaluation), ", slope ", slope, ", ",
+    if (!is.null(yield)) {
+      paste0("yield point ", value_text(yield[1, ]), if (nrow(yield) == 3) {
+        paste0(" (offset method: ", value_text(yield[2, ]), ")")
+      }, ", ")
+    },
     if (checks$failed == 0) "all quality metrics passed" else paste("quality metrics:", checks$text),
-    if (!is.null(evaluation$hint)) paste0("\n  ", evaluation$hint, " Use --x-unit % in this case.")
+    if (!is.null(evaluation$hint)) paste0(
+      "\n  ", evaluation$hint, " Set the unit with --x-unit, and --offset for an extension."
+    ),
+    if (length(evaluation$notes) > 0) paste0("\n  ", evaluation$notes, collapse = "")
   )
 }

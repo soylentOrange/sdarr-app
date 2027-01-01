@@ -112,10 +112,9 @@ verify_reference <- function(path, directory = app_file("data")) {
 #' Result of the comparison as text
 #' @noRd
 verification_text <- function(comparison) {
-  count <- nrow(comparison)
   if (all(comparison$passed)) {
-    paste("Verification passed:", count, "of", count, "values agree")
+    "Verification passed: all values agree"
   } else {
-    paste("Verification failed:", sum(!comparison$passed), "of", count, "values differ")
+    paste("Verification failed:", sum(!comparison$passed), "of", nrow(comparison), "values differ")
   }
 }

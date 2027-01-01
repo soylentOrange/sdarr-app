@@ -3,63 +3,124 @@
 #' Settings selected when the app starts
 #' @noRd
 default_edition <- "2025"
-default_offset <- function(x_unit) if (x_unit == "%") 0.2 else 0.002
 
 #' Evaluate a test record
 #'
-#' @param offset plastic deformation at the yield point for the Ramberg-Osgood fit,
-#'   NULL to skip it
-#' @param whole_curve find the exponent from all data up to the maximum of y instead of
-#'   the vicinity of the yield point
+#' @param offset plastic deformation at the yield point, NULL to skip the yield point
 #'
-#' @returns list with result (of sdarr) and notes (warnings on the Ramberg-Osgood fit)
+#' @returns list with result (of [sdarr::sdar()]), yield (see [find_yield()]), and notes on
+#'   the yield point
 #' @noRd
-evaluate_record <- function(data, x, y, edition = "2025", offset = NULL,
-                            whole_curve = FALSE) {
+evaluate_record <- function(data, x, y, edition = "2025", offset = NULL) {
   x <- as.name(x)
   y <- as.name(y)
   # quality metrics are part of the result, warnings are not needed
   result <- suppressWarnings(do.call(sdarr::sdar, list(
     data, x, y, verbose = FALSE, plot = FALSE, edition = edition
   )))
-  if (is.null(offset)) {
-    return(list("result" = result, "notes" = character()))
-  }
-
-  # plastic deformation used for the yield point and the exponent, in multiples of the offset
-  interval <- eval(formals(sdarr::fit_ramberg_osgood)$interval)
-  range <- if (whole_curve) {
-    c(interval[1], max(interval[2], largest_deformation(result) / offset))
-  } else {
-    interval
-  }
-
-  notes <- character()
-  fit <- tryCatch(
-    withCallingHandlers(
-      do.call(sdarr::fit_ramberg_osgood, list(
-        data, x, y, verbose = FALSE, plot = FALSE, offset = offset, sdar.result = result,
-        interval = interval, interval.exponent = range
-      )),
-      warning = function(w) {
-        notes <<- c(notes, trimws(conditionMessage(w)))
-        invokeRestart("muffleWarning")
-      }
-    ),
-    error = function(e) {
-      notes <<- c(notes, paste("No Ramberg-Osgood fit:", trimws(conditionMessage(e))))
-      result
-    }
-  )
-  list("result" = fit, "notes" = unique(notes), "range" = range * offset)
+  yield <- if (!is.null(offset)) find_yield(data, x, y, offset, result)
+  list("result" = result, "yield" = yield, "notes" = yield_notes(result, yield))
 }
+
+#' Range of the Ramberg-Osgood fit in multiples of the offset, the default of sdarr
+#' @noRd
+fit_interval <- function() eval(formals(sdarr::fit_ramberg_osgood)$interval)
+
+#' Yield point by a Ramberg-Osgood fit and by the offset method
+#'
+#' @description
+#' The fit uses all points around the yield point, so that it is less sensitive to noise. The
+#' offset method gives the intersection of the test record with the elastic line shifted by the
+#' offset. Both use the final slope of the SDAR-algorithm and are calculated by sdarr.
+#'
+#' @returns list with the `offset`, the yield point by the `fit` and by the `intersection`
+#'   (NA when there is none), the plastic deformation used for the fit (`range`), and the
+#'   fitted curve within this range (`curve`, NULL when it is not available)
+#' @noRd
+find_yield <- function(data, x, y, offset, result) {
+  range <- offset * fit_interval()
+  yield <- list("offset" = offset, "fit" = NA_real_, "intersection" = NA_real_, "range" = range)
+  fit <- tryCatch(
+    # missing values are explained by yield_notes(), the exponent is not used
+    suppressWarnings(do.call(sdarr::fit_ramberg_osgood, list(
+      data, x, y, verbose = FALSE, plot = FALSE, offset = offset, sdar.result = result
+    ))),
+    # there are neither points around the yield point nor an intersection
+    error = function(e) NULL
+  )
+  if (is.null(fit)) return(yield)
+
+  values <- lapply(fit$ramberg_osgood[c("yield.y", "yield.y.offset", "exponent")], as.numeric)
+  yield$fit <- values$yield.y
+  yield$intersection <- values$yield.y.offset
+  if (!is.na(values$yield.y) && !is.na(values$exponent)) {
+    limits <- values$yield.y * (range / offset)^(1 / values$exponent)
+    curve <- seq(limits[1], limits[2], length.out = 50)
+    yield$curve <- data.frame("x" = as.numeric(fit$fun(curve)), "y" = curve)
+  }
+  yield
+}
+
+#' The yield point to be used: by the fit, or by the offset method when there is no fit
+#' @noRd
+best_yield <- function(yield) if (is.na(yield$fit)) yield$intersection else yield$fit
+
+#' Notes on a yield point which is missing or not reliable
+#' @noRd
+yield_notes <- function(result, yield) {
+  if (is.null(yield)) return(character())
+  best <- best_yield(yield)
+  if (is.na(best)) {
+    return(paste(
+      "No yield point: the test record does not intersect the shifted elastic line.",
+      "The test may have ended before, or the offset does not match the unit of x."
+    ))
+  }
+  if (best < as.numeric(result$sdar$y.upperBound)) {
+    # e.g. for a wrong unit of x
+    return(paste(
+      "The yield point may not be reliable: it is within the linear region used for the slope.",
+      "Check the unit of x and the offset. Check the plot for a material with an upper and a lower",
+      "yield strength."
+    ))
+  }
+  noise <- result$Data_Quality_Metrics$Noise
+  noisy <- !isTRUE(noise$x$passed.check) || !isTRUE(noise$y$passed.check)
+  difference <- 100 * abs(yield$intersection / yield$fit - 1)
+  if (is.na(yield$fit)) {
+    paste(
+      "The Ramberg-Osgood fit needs at least five points with a plastic deformation of",
+      paste0(paste(signif(yield$range, 3), collapse = " to "), ".")
+    )
+  } else if (is.na(yield$intersection)) {
+    paste(
+      "The test record does not intersect the shifted elastic line, so that the yield point is",
+      "only given by the fit."
+    )
+  } else if (noisy) {
+    paste(
+      "The test record exceeds the limit of the noise. Prefer the Ramberg-Osgood fit, as the",
+      "offset method depends on few data points only."
+    )
+  } else if (difference > yield_difference) {
+    paste0(
+      "The results of both methods differ by ", signif(difference, 2), " %. Check the plot, ",
+      "the fit needs a smooth transition from elastic to plastic deformation."
+    )
+  } else {
+    character()
+  }
+}
+# difference of both methods in percent, where the plot should be checked: it is 0.2 % at most for
+# the TENSTAND data files of real tensile tests
+yield_difference <- 1
 
 #' Test record used for the results, without missing values
 #'
 #' @returns data.frame with x and y, and the labels of the axes as attribute
 #' @noRd
 used_record <- function(result) {
-  plot <- ggplot2::autoplot(sdar_result(result), "otr")
+  plot <- ggplot2::autoplot(result, "otr")
   data <- data.frame(
     "x" = as.numeric(rlang::eval_tidy(plot$mapping$x, plot$data)),
     "y" = as.numeric(rlang::eval_tidy(plot$mapping$y, plot$data))
@@ -68,67 +129,13 @@ used_record <- function(result) {
   data[is.finite(data$x) & is.finite(data$y), ]
 }
 
-#' Plastic deformation at the maximum of y
-#' @noRd
-largest_deformation <- function(result) {
-  data <- used_record(result)
-  data <- data[which.max(data$y), ]
-  slope <- as.numeric(result$sdar$finalSlope)
-  data$x - (data$y - as.numeric(result$sdar$trueIntercept)) / slope
-}
-
-#' Text on the range used for the Ramberg-Osgood fit and on its deviation above this range
-#' @noRd
-range_text <- function(evaluation) {
-  values <- evaluation$result$ramberg_osgood
-  if (is.null(values) || is.na(values$exponent)) return(NULL)
-  settings <- evaluation$settings
-  range <- trimws(paste(paste(signif(evaluation$range, 3), collapse = " to "), settings$x_unit))
-  if (isTRUE(settings$whole_curve)) {
-    return(paste0(
-      "The exponent was found from the whole curve up to the maximum (plastic deformation of ",
-      range, "), so that the fit may deviate around the yield point."
-    ))
-  }
-
-  # deviation of y for the same deformation
-  data <- used_record(evaluation$result)
-  data <- data[seq_len(which.max(data$y)), ]
-  y <- seq(0, 2 * max(data$y), length.out = 5000)
-  fitted <- stats::approx(evaluation$result$fun(y), y, data$x, ties = "ordered")$y
-  upper <- as.numeric(values$yield.y) * (evaluation$range[2] / settings$offset)^(1 / as.numeric(values$exponent))
-  deviation <- 100 * abs(fitted / data$y - 1)[data$y > upper]
-  deviation <- deviation[is.finite(deviation)]
-  paste0(
-    "Yield point and exponent were found for a plastic deformation of ", range,
-    " (orange band). The curve is extrapolated above this band",
-    if (length(deviation) > 0) {
-      paste0(" and deviates by up to ", max(1, round(max(deviation))), " % from the test record")
-    },
-    "."
-  )
-}
-
-#' Hint in case of strains that seem to be given in %
-#'
-#' @returns text, NULL otherwise
-#' @noRd
-percent_hint <- function(x, unit) {
-  ratio <- tolower(gsub(" ", "", unit)) %in% c("mm/mm", "in/in", "in./in.", "m/m")
-  largest <- suppressWarnings(max(abs(as.numeric(x)), na.rm = TRUE))
-  if (!ratio || !is.finite(largest) || largest <= 1) return(NULL)
-  paste0(
-    "x reaches ", signif(largest, 3), ", but its unit is ", unit, ". These seem to be values in %."
-  )
-}
-
 #' Evaluate several test records with the same settings
 #'
 #' @param records list from read_records()
-#' @param settings list with `edition` and `fit` (TRUE for the Ramberg-Osgood fit).
-#'   Optional: `offset` (default: depends on the unit), `whole_curve` (TRUE to find the
-#'   exponent from the whole curve), the names of the columns `x` and `y`
-#'   (default: detect), and `x_unit` and `y_unit` (default: as given in the files)
+#' @param settings list with `edition` and `add_yield` (TRUE for the yield point).
+#'   Optional: `offset` (default: depends on the unit, no yield point without a default), the
+#'   names of the columns `x` and `y` (default: detect), and `x_unit` and `y_unit` (default:
+#'   as given in the files)
 #' @param columns optional list with settings for each of the test records, e.g. when the
 #'   names of the columns differ
 #' @param progress function, called with the number of each test record
@@ -165,15 +172,20 @@ evaluate_with_settings <- function(data, settings) {
     if (is.null(settings[[unit]])) settings[[unit]] <- unit_of(data, column)
     attr(data[[column]], "label") <- if (nzchar(settings[[unit]])) settings[[unit]]
   }
-  if (!isTRUE(settings$fit)) {
-    settings["offset"] <- list(NULL)
-  } else if (is.null(settings$offset)) {
-    settings$offset <- default_offset(settings$x_unit)
+  yield <- isTRUE(settings$add_yield)
+  if (yield && is.null(settings$offset)) settings$offset <- default_offset(settings$x_unit)
+  missing_offset <- yield && is.na(settings$offset)
+  if (!yield || missing_offset) settings["offset"] <- list(NULL)
+  # names shown in the plots
+  used <- c(settings$x, settings$y)
+  shown <- c(axis_name(settings$x, settings$x_unit), axis_name(settings$y, settings$y_unit))
+  named <- stats::setNames(data[used], shown)
+  evaluation <- evaluate_record(named, shown[1], shown[2], settings$edition, settings$offset)
+  evaluation$result <- set_slope_unit(evaluation$result, settings)
+  if (missing_offset) {
+    evaluation$notes <- paste("No yield point:", offset_text(settings$x_unit))
   }
-  evaluation <- evaluate_record(data, settings$x, settings$y, settings$edition, settings$offset,
-    whole_curve = isTRUE(settings$whole_curve)
-  )
-  evaluation$hint <- percent_hint(as.numeric(data[[settings$x]]), settings$x_unit)
+  evaluation$hint <- unit_hint(data[[settings$x]], settings$x_unit, yield)
   evaluation$data <- as.data.frame(
     lapply(data[c(settings$x, settings$y)], as.numeric), check.names = FALSE
   )
@@ -201,29 +213,22 @@ succeeded <- function(evaluations) {
   Filter(function(evaluation) is.null(evaluation$error), evaluations)
 }
 
-#' Result of the SDAR-algorithm, also for a Ramberg-Osgood fit
-#' @noRd
-sdar_result <- function(result) {
-  if (is.null(result$ramberg_osgood)) result else result$sdar
-}
-
 #' Plots of the results with a common appearance
 #'
-#' @param type "record", "tangency", "residuals", "final.fit" (of the SDAR-algorithm),
-#'   or "ramberg-osgood"
-#' @param range plastic deformation used for the exponent, for "ramberg-osgood" only
+#' @param type "record", "tangency", "residuals", "final.fit", or "yield"
 #' @noRd
-record_plot <- function(result, type, title = NULL, range = NULL) {
+record_plot <- function(evaluation, type, title = NULL) {
+  result <- evaluation$result
   plot <- switch(type,
-    "record" = plot_record(sdar_result(result)),
-    "ramberg-osgood" = plot_ramberg_osgood(result, range),
+    "record" = plot_record(result),
+    "yield" = plot_yield(result, evaluation$yield),
     "final.fit" = {
-      plot <- ggplot2::autoplot(sdar_result(result), "final.fit")
+      plot <- ggplot2::autoplot(result, "final.fit")
       # the label inside the plot is hidden by the curve at the origin
       plot$layers <- Filter(function(layer) !inherits(layer$geom, "GeomText"), plot$layers)
       plot
     },
-    ggplot2::autoplot(sdar_result(result), type)
+    ggplot2::autoplot(result, type)
   )
   plot + ggplot2::labs(title = title) + ggplot2::theme_bw(base_size = 12) +
     ggplot2::theme(
@@ -232,6 +237,8 @@ record_plot <- function(result, type, title = NULL, range = NULL) {
       legend.box.margin = ggplot2::margin(), legend.box = "vertical",
       legend.box.just = "left", legend.spacing.y = ggplot2::unit(2, "pt"),
       plot.title = ggplot2::element_text(size = 12),
+      # space for the last label of the x-axis
+      plot.margin = ggplot2::margin(5, 14, 5, 5),
       panel.grid.minor = ggplot2::element_blank()
     )
 }
@@ -260,105 +267,83 @@ plot_record <- function(result) {
     ggplot2::labs(x = labels$x, y = labels$y)
 }
 
-#' Test record with the Ramberg-Osgood fit
+#' Vicinity of the yield point
 #'
 #' @description
-#' The whole curve is shown on the left, and the vicinity of the yield point on the right.
-#' Bands mark the data used for the slope, and for the yield point and the exponent.
+#' It is hardly visible in the whole test record for a large deformation. A band marks the data
+#' used for the slope. The fitted curve is only shown for the range used.
 #' @noRd
-plot_ramberg_osgood <- function(result, range) {
-  values <- result$ramberg_osgood
-  offset <- as.numeric(values$offset)
-  exponent <- as.numeric(values$exponent)
-  yield <- as.numeric(if (is.na(values$yield.y)) values$yield.y.offset else values$yield.y)
-  elastic <- function(y) (y - as.numeric(values$intercept)) / as.numeric(values$slope)
+plot_yield <- function(result, yield) {
+  slope <- as.numeric(result$sdar$finalSlope)
+  intercept <- as.numeric(result$sdar$trueIntercept)
+  elastic <- function(y) (y - intercept) / slope
+  best <- best_yield(yield)
 
   data <- used_record(result)
   labels <- attr(data, "axes")
   data <- data[seq_len(which.max(data$y)), ]
-  largest <- max(data$y)
-
-  # the vicinity of the yield point is hardly visible for a large deformation
-  zoom <- elastic(yield) + 5 * offset
-  panels <- "up to the maximum"
-  limits <- list(c(max(data$x), largest))
-  if (max(data$x) > 2 * zoom) {
-    panels <- c(panels, "around the yield point")
-    limits[[2]] <- c(zoom, 1.15 * max(data$y[data$x <= zoom], yield))
-  }
-
-  bands <- c("fit range of the slope" = "#CCE9DA", "yield point and exponent" = "#FCDFBD")
-  slope <- sdar_result(result)$sdar
-  marked <- data.frame(
-    "band" = names(bands),
-    "lower" = c(as.numeric(slope$y.lowerBound), yield * (range[1] / offset)^(1 / exponent)),
-    "upper" = c(as.numeric(slope$y.upperBound), yield * (range[2] / offset)^(1 / exponent))
-  )
-  marked <- marked[!is.na(marked$upper), ]
-
-  # parts of a line within a panel
-  parts <- function(line) {
-    do.call(rbind, lapply(seq_along(panels), function(i) {
-      inside <- line[line$x <= limits[[i]][1] & line$y <= limits[[i]][2], ]
-      if (nrow(inside) > 0) cbind(inside, "panel" = panels[i])
-    }))
-  }
-  panel <- function(line) {
-    if (!is.null(line)) line$panel <- factor(line$panel, panels)
-    line
-  }
-  # starts with the smallest values, for a smooth line in both of the panels
-  y <- largest * seq(0, 1, length.out = 2000)
-  fit <- if (!is.na(exponent)) {
-    data.frame("x" = elastic(y) + offset * (y / yield)^exponent, "y" = y)
-  }
+  end <- min(elastic(best) + 5 * yield$offset, max(data$x))
+  # one more point, so that the line ends at the limit of the plot
+  data <- data[seq_len(min(sum(cumsum(data$x > end) == 0) + 1, nrow(data))), ]
   start <- min(data$x, 0)
-  marked <- do.call(rbind, lapply(seq_along(panels), function(i) {
-    shown <- marked[marked$lower < limits[[i]][2], ]
-    shown$upper <- pmin(shown$upper, limits[[i]][2])
-    cbind(shown, "start" = start, "end" = limits[[i]][1], "panel" = panels[i])
-  }))
-
-  series <- c(
-    "test record" = "red", "Ramberg-Osgood fit" = "black",
-    "shifted elastic line" = "#565d66", "yield point" = "blue"
+  top <- max(data$y[data$x <= end], best)
+  # the shifted line ends slightly above the yield point
+  shifted <- data.frame("y" = c(0, min(1.1 * best, 1.05 * top)))
+  shifted$x <- elastic(shifted$y) + yield$offset
+  points <- data.frame(
+    "y" = c(yield$fit, yield$intersection),
+    "series" = c("yield point (fit)", "yield point (offset method)")
   )
-  lines <- c("solid", "dashed", "dotted", "blank")
-  shapes <- c(NA, NA, NA, 16)
-  shown <- if (is.null(fit)) c(1, 3, 4) else 1:4
+  points <- points[!is.na(points$y), ]
+  points$x <- elastic(points$y) + yield$offset
+
+  band <- "fit range of the slope"
+  series <- data.frame(
+    "name" = c("test record", "shifted elastic line", "Ramberg-Osgood fit",
+      "yield point (fit)", "yield point (offset method)"),
+    "color" = c("red", "#565d66", "black", "blue", "black"),
+    "line" = c("solid", "dotted", "solid", "blank", "blank"), "shape" = c(NA, NA, NA, 16, 1),
+    "width" = c(0.7, 0.7, 1.3, 0.7, 0.7)
+  )
+  series <- series[series$name %in% c(
+    "test record", "shifted elastic line", points$series,
+    if (!is.null(yield$curve)) "Ramberg-Osgood fit"
+  ), ]
   aes <- ggplot2::aes
   ggplot2::ggplot() +
     ggplot2::geom_rect(
-      aes(
-        xmin = .data$start, xmax = .data$end, ymin = .data$lower, ymax = .data$upper,
-        fill = .data$band
-      ),
-      data = panel(marked)
+      aes(xmin = -Inf, xmax = Inf, ymin = .data$lower, ymax = .data$upper, fill = band),
+      data = data.frame(
+        "lower" = as.numeric(result$sdar$y.lowerBound),
+        "upper" = as.numeric(result$sdar$y.upperBound)
+      )
     ) +
     ggplot2::geom_path(aes(.data$x, .data$y, color = "test record"),
-      data = panel(parts(data)), linewidth = 0.7
+      data = data, linewidth = 0.7
     ) +
-    (if (!is.null(fit)) {
+    ggplot2::geom_path(aes(.data$x, .data$y, color = "shifted elastic line"),
+      data = shifted, linewidth = 0.7, linetype = "dotted"
+    ) +
+    (if (!is.null(yield$curve)) {
       ggplot2::geom_path(aes(.data$x, .data$y, color = "Ramberg-Osgood fit"),
-        data = panel(parts(fit)), linewidth = 0.7, linetype = "dashed"
+        data = yield$curve, linewidth = 1.3
       )
     }) +
-    ggplot2::geom_path(aes(.data$x, .data$y, color = "shifted elastic line"),
-      data = panel(parts(data.frame("x" = elastic(y) + offset, "y" = y))),
-      linewidth = 0.7, linetype = "dotted"
+    # the result of the offset method is a circle around the one of the fit
+    ggplot2::geom_point(aes(.data$x, .data$y, color = .data$series),
+      data = points, shape = ifelse(grepl("offset", points$series), 1, 16),
+      size = ifelse(grepl("offset", points$series), 4, 2.2), stroke = 0.9
     ) +
-    ggplot2::geom_point(aes(.data$x, .data$y, color = "yield point"),
-      data = panel(parts(data.frame("x" = elastic(yield) + offset, "y" = yield))), size = 2
-    ) +
-    (if (length(panels) > 1) ggplot2::facet_wrap("panel", scales = "free")) +
     ggplot2::scale_fill_manual(
-      name = NULL, values = bands, breaks = names(bands), guide = ggplot2::guide_legend(order = 2)
+      name = NULL, values = stats::setNames("#CCE9DA", band),
+      guide = ggplot2::guide_legend(order = 2)
     ) +
     ggplot2::scale_color_manual(
-      name = NULL, values = series[shown], breaks = names(series)[shown],
-      guide = ggplot2::guide_legend(order = 1, override.aes = list(
-        linetype = lines[shown], shape = shapes[shown]
+      name = NULL, values = stats::setNames(series$color, series$name), breaks = series$name,
+      guide = ggplot2::guide_legend(order = 1, nrow = 2, byrow = FALSE, override.aes = list(
+        linetype = series$line, shape = series$shape, linewidth = series$width, size = 2.5
       ))
     ) +
+    ggplot2::coord_cartesian(xlim = c(start, end), ylim = c(min(0, data$y), 1.05 * top)) +
     ggplot2::labs(x = labels$x, y = labels$y)
 }

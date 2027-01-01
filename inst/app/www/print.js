@@ -6,7 +6,7 @@ $(function () {
     var frame = document.createElement("iframe");
     frame.id = "report-frame";
     frame.title = "Report";
-    frame.style.cssText = "position:absolute;left:-10px;width:0;height:0;border:0";
+    frame.style.cssText = "position:fixed;top:0;left:-1000px;width:800px;height:600px;border:0";
     frame.onload = function () {
       // the title is suggested as file name
       var title = document.title;

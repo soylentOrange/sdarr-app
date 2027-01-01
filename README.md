@@ -2,8 +2,8 @@
 
 App and command line interface for the R package
 [sdarr](https://github.com/soylentOrange/sdarr): slope determination in the linear region
-of test records according to ASTM E3076 (editions of 2025 and 2018), with an optional
-Ramberg-Osgood fit.
+of test records according to ASTM E3076 (editions of 2025 and 2018). The yield point is
+available as an additional evaluation.
 
 | Use | Needs | Start |
 |:----|:------|:------|
@@ -15,7 +15,8 @@ Ramberg-Osgood fit.
 
 The app runs in the web browser, nothing has to be installed:
 <https://soylentorange.github.io/sdarr-app/>. About 50 MB are downloaded for the first
-start, as R is included.
+start, as R is included. The site is tested with Chrome, Firefox, and Safari when it is
+published.
 
 **Privacy:** test records stay on your computer, they are evaluated locally and are not sent
 to any server. The app uses neither cookies nor any analysis of its usage. It is hosted by
@@ -68,8 +69,7 @@ Rscript -e "sdarrapp::cli()" -p test/data -o results --combine --pdf
 | `--x-unit`, `--y-unit` | units, default: as given in the file |
 | `-o`, `--output-path` | folder for the results |
 | `-e`, `--edition` | edition of ASTM E3076, `2025` (default) or `2018` |
-| `--ramberg-osgood`, `--offset` | Ramberg-Osgood fit and its plastic deformation at the yield point |
-| `--whole-curve` | find the exponent of this fit from the whole curve |
+| `--yield`, `--offset` | yield point and its offset, not part of ASTM E3076 |
 | `-c`, `--combine` | a single report and csv file for all test records |
 | `--pdf` | save the report as pdf, needs Chrome, Edge, or Chromium |
 | `--include-data` | include the test records in the html report |
@@ -93,7 +93,7 @@ sdarr. The options have the same names, some are added. There are two difference
 * The edition of 2025 is used by default, pySDAR uses the edition of 2018. Add `--edition 2018` to
   compare the quality metrics. The slope does not depend on the edition.
 * The csv files have another layout, see above. Add `--pysdar` to get the layout of pySDAR, e.g.
-  for existing scripts. It has no units, limits, edition, or results of the Ramberg-Osgood fit.
+  for existing scripts. It has no units, limits, edition, or results of the yield point.
   The percentages of the digital resolution are empty for the edition of 2025, which does not
   define them.
 
@@ -106,20 +106,49 @@ except for the check of the digital resolution of three data sets, for which the
 
 The report is a single html file. Test records are only included on request, they can then be
 saved from the report as csv file and opened in the app to repeat the evaluation. *Print or
-save as PDF* uses the print dialog of the browser.
+save as PDF* uses the print dialog of the browser. Page numbers are included, except for Safari:
+select its headers and footers in the print dialog instead.
 
 Several test records are evaluated with the same settings. The names of their columns may
 differ, they are detected and can be changed before the evaluation. The report starts with
 an overview in this case, and the csv file has one column for each of the test records.
 
-The Ramberg-Osgood fit is an addition by sdarr and not part of ASTM E3076. Its exponent
-describes the vicinity of the yield point by default. It can also be found from the whole curve
-up to the maximum, which is closer to the test record for large strains, but may deviate around
-the yield point. A single exponent can not describe both for some materials.
+## Yield point
 
-The plastic deformation at the yield point is given in units of x, e.g. 0.2 for strains in %.
-The app gives a hint when strains above 1 have a unit like mm/mm. This is the case for File 01 of
-the ASTM Reference Data Set: its strains seem to be given in %, although the file states in/in.
+The yield point is an additional evaluation and not part of ASTM E3076. It does not change the
+slope and is only included on request. Two methods are used:
+
+* **Ramberg-Osgood fit:** uses all points around the yield point, i.e. with a plastic deformation
+  of 0.8 to 1.25 times the offset, so that it is less sensitive to noise. See the
+  [vignette on the yield point](https://soylentorange.github.io/sdarr/articles/ramberg_osgood.html#theory)
+  of sdarr.
+* **Offset method:** the intersection of the test record with the elastic line (final slope), which
+  is shifted by the offset. It is given for comparison.
+
+The app can not know the kind of test, so the meaning of the yield point has to be considered:
+
+| Test | y | Yield point | Offset |
+|:-----|:--|:------------|:-------|
+| tensile | stress | yield strength of the material | 0.002 |
+| tensile | force | force at yield, divide by the original cross-sectional area | 0.002 times the gauge length |
+| bending | nominal stress | offset yield strength in bending, higher than the yield strength of the material | 0.002 |
+| bending | force | force at yield of the specimen, e.g. for the bending strength of bone plates (ASTM F382) | 0.002 times the center span |
+
+Both methods agree for test records with little noise, e.g. by 0.2 % for the
+[TENSTAND data files](https://soylentorange.github.io/sdarr/articles/tenstand_validation.html) of
+real tensile tests. The app gives a note when they differ by more than 1 %.
+
+The offset is the plastic deformation at the yield point in units of x: 0.002 for strains, 0.2 for
+strains in %, and 0.002 times the gauge length for an extension. The last one has to be entered,
+as the gauge length is not known. The app gives a note when the yield point is within the linear region used for the slope, and a hint when values
+above 1 have a unit like mm/mm or no unit. This is the case for File 01 of the ASTM Reference Data Set, which
+states in/in and lbf. Its values are identical to file 01 of the TENSTAND data files, where they
+are given as extension in mm (gauge length 50 mm) and force in kN. So use an offset of 0.1 for its
+yield point.
+
+Use the R package sdarr for other settings of the fit, the exponent of the Ramberg-Osgood
+equation, or material parameters for finite element analysis, see its
+[vignettes](https://soylentorange.github.io/sdarr/articles/).
 
 ## Verify installation
 

@@ -10,7 +10,9 @@ app_info <- list(
   # the app is built with this release of sdarr
   sdarr_version = "0.10.2",
   sdarr_doi = "10.5281/zenodo.25700470",
-  sdarr_url = "https://soylentorange.github.io/sdarr/"
+  sdarr_url = "https://soylentorange.github.io/sdarr/",
+  # explanation of both methods
+  yield_url = "https://soylentorange.github.io/sdarr/articles/ramberg_osgood.html#theory"
 )
 
 #' Path of a file of the app

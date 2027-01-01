@@ -3,8 +3,7 @@
 # sections of the table in sdar_report() for each part of the report
 report_parts <- list(
   results = "Slope Determination Results",
-  metrics = c("Digital Resolution", "Noise", "Curvature", "Fit Range"),
-  ramberg_osgood = "Ramberg-Osgood Fitting"
+  metrics = c("Digital Resolution", "Noise", "Curvature", "Fit Range")
 )
 
 #' Name of the edition
@@ -52,12 +51,78 @@ report_table <- function(report, part) {
   htmltools::tags$table(class = "values", htmltools::tags$tbody(rows))
 }
 
+#' Text with five digits, as used by sdar_report()
+#' @noRd
+format_value <- function(x) {
+  vapply(x, function(x) format(signif(x, 5), digits = 5), "")
+}
+
+#' Values of the yield point, in the same format as the table of sdar_report()
+#'
+#' @returns data.frame, NULL when there is no yield point
+#' @noRd
+yield_values <- function(evaluation) {
+  yield <- evaluation$yield
+  if (is.null(yield) || is.na(best_yield(yield))) return(NULL)
+  units <- evaluation$settings[c("x_unit", "y_unit")]
+  values <- c(yield$fit, yield$intersection, yield$offset)
+  data.frame(
+    "section" = "Yield Point",
+    "parameter" = c("Yield point (Ramberg-Osgood fit)", "Yield point (offset method)", "Offset"),
+    "value" = values, "unit" = c(units$y_unit, units$y_unit, units$x_unit), "limit" = "",
+    "check" = NA, "text" = format_value(values)
+  )[!is.na(values), ]
+}
+
+#' Table of the yield point
+#' @noRd
+yield_table <- function(evaluation) {
+  table <- yield_values(evaluation)
+  # the heading names the yield point
+  names <- sub("^o", "O", sub("^Yield point \\((.*)\\)$", "\\1", table$parameter))
+  htmltools::tags$table(class = "values", htmltools::tags$tbody(lapply(seq_len(nrow(table)), function(i) {
+    htmltools::tags$tr(
+      htmltools::tags$td(names[i]),
+      htmltools::tags$td(class = "number", value_text(table[i, ]))
+    )
+  })))
+}
+
+#' Explanation of the yield point, used by the app and the report
+#' @noRd
+yield_introduction <- function(evaluation) {
+  # an extension or a displacement is no strain
+  strain <- unit_kind(evaluation$settings$x_unit) %in% c("none", "ratio", "percent", "micro")
+  htmltools::tags$p(
+    "This evaluation is an addition and not part of ASTM E3076. The Ramberg-Osgood fit uses all",
+    paste0(
+      "points around the yield point (", paste(fit_interval(), collapse = " to "),
+      " times the offset", if (strain) " strain", "), so that it is less sensitive to noise, see the "
+    ),
+    external_link(app_info$yield_url, "vignette on the yield point"),
+    " of sdarr. The offset method is given for comparison."
+  )
+}
+
+#' Save a plot as temporary png file
+#'
+#' @param width,height size in pixels
+#' @noRd
+plot_file <- function(plot, width, height, res) {
+  if (!identical(R.version$os, "emscripten")) {
+    # uses the best device available
+    return(shiny::plotPNG(function() print(plot), width = width, height = height, res = res))
+  }
+  file <- tempfile(fileext = ".png")
+  grDevices::png(file, width = width, height = height, res = res)
+  tryCatch(print(plot), finally = grDevices::dev.off())
+  file
+}
+
 #' Plot as embedded png
 #' @noRd
 embedded_plot <- function(plot, alt, width = 7, height = 3.4) {
-  file <- shiny::plotPNG(function() print(plot),
-    width = width * 150, height = height * 150, res = 150
-  )
+  file <- plot_file(plot, width * 150, height * 150, 150)
   on.exit(unlink(file))
   image <- jsonlite::base64_enc(readBin(file, "raw", file.size(file)))
   htmltools::tags$img(
@@ -94,9 +159,9 @@ changed_settings <- function(settings) {
   changed <- c(
     if (settings$edition != default_edition) paste("the edition of", settings$edition),
     if (!is.null(offset)) {
-      paste0("the Ramberg-Osgood fit", if (offset != default_offset(settings$x_unit)) {
-        paste(" with a plastic deformation of", format(offset, digits = 15), "at the yield point")
-      }, if (isTRUE(settings$whole_curve)) " and the exponent from the whole curve")
+      paste0("the yield point", if (!isTRUE(offset == default_offset(settings$x_unit))) {
+        paste(" with an offset of", format(offset, digits = 15))
+      })
     }
   )
   if (length(changed) > 0) paste0(" Select ", paste(changed, collapse = " and "), " there.")
@@ -163,7 +228,15 @@ check_summary <- function(evaluation) {
 #' @noRd
 columns_text <- function(evaluation) {
   settings <- evaluation$settings
-  if (is.null(settings)) "" else paste0(settings$x, " (x), ", settings$y, " (y)")
+  if (is.null(settings)) return("")
+  # the meaning is added when the unit does not match the name
+  text <- function(axis) {
+    name <- settings[[axis]]
+    unit <- settings[[paste0(axis, "_unit")]]
+    shown <- axis_name(name, unit)
+    paste0(name, " (", axis, if (shown != name) paste0(", ", tolower(shown), " in ", unit), ")")
+  }
+  paste0(text("x"), ", ", text("y"))
 }
 
 #' Summary of several test records
@@ -175,12 +248,13 @@ overview_table <- function(evaluations, link = function(i, name) name) {
   columns <- vapply(evaluations, columns_text, "")
   # columns are only shown when they differ
   differ <- length(unique(columns[nzchar(columns)])) > 1
+  yield <- any(vapply(evaluations, function(evaluation) isTRUE(evaluation$settings$add_yield), NA))
   rows <- lapply(seq_along(evaluations), function(i) {
     evaluation <- evaluations[[i]]
     if (!is.null(evaluation$error)) {
       return(tags$tr(
         tags$td(evaluation$name),
-        tags$td(class = "fail", colspan = 2 + differ, paste("Not evaluated:", evaluation$error))
+        tags$td(class = "fail", colspan = 2 + differ + yield, paste("Not evaluated:", evaluation$error))
       ))
     }
     table <- sdarr::sdar_report(evaluation$result)$table
@@ -189,6 +263,10 @@ overview_table <- function(evaluations, link = function(i, name) name) {
     tags$tr(
       tags$td(link(i, evaluation$name)), if (differ) tags$td(columns[i]),
       tags$td(class = "number", value_text(slope)),
+      if (yield) {
+        values <- yield_values(evaluation)
+        tags$td(class = "number", if (is.null(values)) "none" else value_text(values[1, ]))
+      },
       tags$td(class = if (checks$failed == 0) "pass" else "fail", checks$text)
     )
   })
@@ -197,6 +275,7 @@ overview_table <- function(evaluations, link = function(i, name) name) {
     tags$thead(tags$tr(
       tags$th(scope = "col", "Test record"), if (differ) tags$th(scope = "col", "Columns"),
       tags$th(scope = "col", class = "number", "Final slope"),
+      if (yield) tags$th(scope = "col", class = "number", "Yield point"),
       tags$th(scope = "col", "Quality metrics")
     )),
     tags$tbody(rows)
@@ -217,7 +296,7 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
     if (nzchar(value)) tags$tr(tags$th(scope = "row", label), tags$td(value))
   }
   small_plot <- function(type, title, alt) {
-    embedded_plot(record_plot(result, type, title), alt, width = 5.8, height = 4.2)
+    embedded_plot(record_plot(evaluation, type, title), alt, width = 5.8, height = 4.2)
   }
 
   htmltools::tagList(
@@ -234,38 +313,44 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
     report_table(report, "metrics"),
     subheading("Remarks"),
     tags$ul(lapply(c(evaluation$hint, report$remarks), tags$li)),
-    subheading("Plots"),
-    tags$div(
+    tags$section(
       class = "plots",
-      small_plot("record", "Test record", "Test record with the final slope"),
-      small_plot(
-        "tangency", "Truncation of the test record",
-        "Tangent line from the offset point to the tangency point"
+      subheading("Plots"),
+      # separate rows, as Safari cuts the plots of a grid at the end of a page
+      tags$div(
+        small_plot("record", "Test record", "Test record with the final slope"),
+        small_plot(
+          "tangency", "Truncation of the test record",
+          "Tangent line from the offset point to the tangency point"
+        )
       ),
-      small_plot(
-        "residuals", "Residuals of the final fit",
-        "Residuals of the final fit with the 1st and the 4th quartile"
-      ),
-      small_plot(
-        "final.fit", "Final fit with the fit range",
-        "Truncated test record with the final fit and the bounds of the fit range"
+      tags$div(
+        small_plot(
+          "residuals", "Residuals of the final fit",
+          "Residuals of the final fit with the 1st and the 4th quartile"
+        ),
+        small_plot(
+          "final.fit", "Final fit with the fit range",
+          "Truncated test record with the final fit and the bounds of the fit range"
+        )
       )
     ),
-    if (!is.null(evaluation$settings$offset)) {
+    if (isTRUE(evaluation$settings$add_yield)) {
       tags$section(
-        subheading("Ramberg-Osgood fit"),
-        tags$p(
-          "This fit is an addition by sdarr and not part of ASTM E3076.",
-          "It uses the final slope from above.", range_text(evaluation)
-        ),
+        subheading("Additional evaluation: yield point"),
+        yield_introduction(evaluation),
         if (length(evaluation$notes) > 0) tags$ul(lapply(evaluation$notes, tags$li)),
-        if (!is.null(result$ramberg_osgood)) {
-          htmltools::tagList(
-            report_table(report, "ramberg_osgood"),
+        if (!is.null(yield_values(evaluation))) {
+          tags$div(
+            class = "yield",
+            tags$div(
+              yield_table(evaluation),
+              tags$p(yield_text(evaluation))
+            ),
             embedded_plot(
-              record_plot(result, "ramberg-osgood", range = evaluation$range),
-              "Test record with the Ramberg-Osgood fit, the yield point, and the ranges used",
-              height = 4
+              record_plot(evaluation, "yield"),
+              "Test record with the yield point by both methods and the shifted elastic line",
+              width = 5.8, height = 4.2
             )
           )
         }

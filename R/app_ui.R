@@ -51,13 +51,13 @@ app_ui <- function() {
         radioButtons("edition", "Edition of ASTM E3076",
           choices = c("2025", "2018"), selected = default_edition, inline = TRUE
         ),
-        checkboxInput("fit", "Ramberg-Osgood fit"),
+        checkboxInput("yield", "Determine the yield point"),
         conditionalPanel(
-          "input.fit",
-          numericInput("offset", "Plastic deformation at the yield point (in units of x)",
+          "input.yield",
+          numericInput("offset", offset_label(""),
             value = default_offset(""), min = 0, step = 0.001
           ),
-          checkboxInput("whole_curve", "Exponent from the whole curve")
+          p(class = "note", "Additional evaluation, not part of ASTM E3076")
         ),
         tags$details(
           tags$summary("File format and units"),
@@ -78,7 +78,14 @@ app_ui <- function() {
     ),
     tags$head(
       tags$link(rel = "stylesheet", href = "sdarr-app/app.css"),
-      tags$script(src = "sdarr-app/print.js")
+      tags$script(src = "sdarr-app/print.js"),
+      tags$script(src = "sdarr-app/status.js")
+    ),
+    div(
+      id = "no-response", class = "message fail", role = "alert", hidden = NA,
+      "The app has not responded for more than a minute. This web browser may not be supported:",
+      "try the current version of Chrome, Edge, Brave, or Firefox, or ",
+      external_link(app_info$repository, "install the app on your computer"), "."
     ),
     uiOutput("hints"),
     conditionalPanel("!output.detail", uiOutput("groups")),

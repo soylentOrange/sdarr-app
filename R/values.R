@@ -4,9 +4,12 @@
 #' @noRd
 single_values <- function(evaluation) {
   report <- sdarr::sdar_report(evaluation$result, specimen = evaluation$specimen)
+  values <- as.data.frame(report)
+  yield <- yield_values(evaluation)
+  if (!is.null(yield)) values <- rbind(values, yield[names(values)])
   cbind(
     "specimen" = evaluation$specimen, "record" = evaluation$name, "edition" = report$edition,
-    "sdarr" = as.character(utils::packageVersion("sdarr")), as.data.frame(report)
+    "sdarr" = as.character(utils::packageVersion("sdarr")), values
   )
 }
 
@@ -22,17 +25,14 @@ combined_values <- function(evaluations) {
     if (!is.null(evaluation$error)) return(general("Error", evaluation$error))
     settings <- evaluation$settings
     values <- as.data.frame(sdarr::sdar_report(evaluation$result))
+    yield <- yield_values(evaluation)
+    if (!is.null(yield)) values <- rbind(values, yield[names(values)])
     checks <- values[!is.na(values$check), ]
     rbind(
       general("Edition", settings$edition),
       general("Version of sdarr", as.character(utils::packageVersion("sdarr"))),
       general("Column of x", settings$x), general("Column of y", settings$y),
       general("Unit of x", settings$x_unit), general("Unit of y", settings$y_unit),
-      if (!is.null(settings$offset)) {
-        general("Plastic deformation used for the exponent",
-          paste(signif(evaluation$range, 3), collapse = " to ")
-        )
-      },
       cbind(values[c("section", "parameter", "unit", "limit")], "text" = exact_text(values$value)),
       data.frame("section" = "Checks", "parameter" = c(checks$parameter, "All quality metrics"),
         "unit" = "", "limit" = "", "text" = c(checks$check, all(checks$check))
@@ -75,7 +75,7 @@ write_values <- function(evaluations, file) {
 #' are kept without a value.
 #' @noRd
 pysdar_values <- function(evaluation) {
-  result <- sdar_result(evaluation$result)
+  result <- evaluation$result
   slope <- result$sdar
   resolution <- result$Data_Quality_Metrics$digitalResolution
   noise <- result$Data_Quality_Metrics$Noise

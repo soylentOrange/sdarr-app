@@ -1,9 +1,9 @@
-settings <- list("x" = "strain", "y" = "stress", "edition" = "2025", "fit" = FALSE)
+settings <- list("x" = "strain", "y" = "stress", "edition" = "2025", "add_yield" = FALSE)
 
 test_that("the built-in test record is verified", {
   comparison <- verify_builtin()
   expect_true(all(comparison$passed))
-  expect_match(verification_text(comparison), "passed")
+  expect_equal(verification_text(comparison), "Verification passed: all values agree")
 })
 
 test_that("errors do not affect other test records", {
@@ -37,7 +37,7 @@ test_that("names of columns may differ", {
   records <- read_records(list.files(folder, full.names = TRUE))
   expect_equal(group_records(records), c(1, 2, NA, 2))
 
-  evaluations <- evaluate_records(records, list("edition" = "2025", "fit" = FALSE))
+  evaluations <- evaluate_records(records, list("edition" = "2025", "add_yield" = TRUE))
   expect_equal(vapply(evaluations, columns_text, ""),
     c("strain (x), stress (y)", "X (x), Y (y)", "", "X (x), Y (y)"))
   expect_equal(evaluations[[1]]$result$sdar, evaluations[[2]]$result$sdar)
@@ -45,7 +45,7 @@ test_that("names of columns may differ", {
 
   # given for each of the test records
   columns <- list(list("x" = "stress", "y" = "strain"), NULL, NULL, list("x" = "X", "y" = "X"))
-  evaluations <- evaluate_records(records, list("edition" = "2025", "fit" = FALSE), columns)
+  evaluations <- evaluate_records(records, list("edition" = "2025", "add_yield" = FALSE), columns)
   expect_equal(columns_text(evaluations[[1]]), "stress (x), strain (y)")
   expect_match(evaluations[[4]]$error, "different columns")
 })
@@ -57,8 +57,8 @@ test_that("units and the default offset are taken from the files unless given", 
   }
   expect_equal(evaluate()$y_unit, "MPa")
   expect_null(evaluate()$offset)
-  expect_equal(evaluate(fit = TRUE)$offset, 0.002)
-  expect_equal(evaluate(fit = TRUE, x_unit = "%")$offset, 0.2)
+  expect_equal(evaluate(add_yield = TRUE)$offset, 0.002)
+  expect_equal(evaluate(add_yield = TRUE, x_unit = "%")$offset, 0.2)
   expect_equal(evaluate(y_unit = "ksi")$y_unit, "ksi")
 })
 
@@ -72,44 +72,201 @@ test_that("the test record in the report gives the same results", {
 test_that("files of the app are complete", {
   expect_s3_class(app_ui(), "shiny.tag.list")
   expect_true(file.exists(app_file("www", "print.js")))
+  expect_true(file.exists(app_file("www", "status.js")))
+})
+
+test_that("the kind of a unit is known", {
+  units <- c("", "mm/mm", "-", "[ mm/mm ]", "%", "\u00b5m/m", "mm", "kN", "N/mm\u00b2", "N/mm^2", "V")
+  expect_equal(vapply(units, unit_kind, "", USE.NAMES = FALSE),
+    c("none", "ratio", "ratio", "ratio", "percent", "micro", "length", "force", "stress", "stress", "other"))
+  expect_equal(unit_kind(NULL), "none")
+  expect_equal(vapply(c("", "in/in", "%", "um/m", "mm"), default_offset, 1, USE.NAMES = FALSE),
+    c(0.002, 0.002, 0.2, 2000, NA))
 })
 
 test_that("strains in % with another unit are found", {
-  expect_null(percent_hint(c(0, 0.2, NA), "mm/mm"))
-  expect_match(percent_hint(c(0, -20.7), "in/in"), "reaches 20.7, but its unit is in/in")
-  expect_null(percent_hint(c(0, 20.7), "%"))
-  expect_null(percent_hint(NULL, "in/in"))
-  expect_null(percent_hint(c(0, 20.7), "mm"))
+  expect_null(unit_hint(c(0, 0.2, NA), "mm/mm"))
+  expect_match(unit_hint(c(0, -20.7), "in/in"), "reaches 20.7, but its unit is in/in. The values may be given in % or as extension")
+  expect_null(unit_hint(c(0, 20.7), "%"))
+  expect_null(unit_hint(NULL, "in/in"))
+  expect_null(unit_hint(c(0, 20.7), "mm"))
+  # only needed for the yield point
+  expect_null(unit_hint(c(0, 20.7), ""))
+  expect_match(unit_hint(c(0, 20.7), "", yield = TRUE), "but has no unit")
+  expect_null(unit_hint(c(0, 0.2), "", yield = TRUE))
 })
 
-test_that("the exponent is found near the yield point or from the whole curve", {
+test_that("the slope has the unit of y for a strain without dimension", {
+  record <- read_records(example_file())
+  slope <- function(...) {
+    evaluation <- evaluate_records(record, utils::modifyList(settings, list(...)))[[1]]
+    table <- sdarr::sdar_report(evaluation$result)$table
+    table$unit[table$parameter == "Final slope"]
+  }
+  expect_equal(slope(), "MPa")
+  expect_equal(slope(add_yield = TRUE), "MPa")
+  expect_equal(slope(x_unit = "%"), "MPa/%")
+  expect_equal(slope(x_unit = "mm", y_unit = "kN"), "kN/mm")
+  expect_equal(slope(y_unit = ""), slope(y_unit = "", add_yield = TRUE))
+})
+
+test_that("the yield point is found by both methods", {
+  record <- read_records(example_file())
+  evaluation <- evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE)))[[1]]
+  slope <- as.numeric(evaluation$result$sdar$finalSlope)
+  intercept <- as.numeric(evaluation$result$sdar$trueIntercept)
+  data <- evaluation$data[seq_len(which.max(evaluation$data$stress)), ]
+  data <- data[data$stress > as.numeric(evaluation$result$sdar$y.upperBound), ]
+  # first point with a plastic strain of more than 0.002, and the one before
+  after <- which(data$strain - (data$stress - intercept) / slope >= 0.002)[1]
+  value <- evaluation$yield$intersection
+  expect_gte(value, min(data$stress[after - 0:1]))
+  expect_lte(value, max(data$stress[after - 0:1]))
+  # synthesized with a yield point of 160 MPa
+  expect_equal(value, 160, tolerance = 0.01)
+  expect_equal(evaluation$yield$fit, 160, tolerance = 0.005)
+
+  # neither slope nor quality metrics are affected
+  without <- evaluate_records(record, settings)[[1]]
+  expect_identical(evaluation$result, without$result)
+  expect_null(yield_values(without))
+
+  expect_match(cli_line(evaluation), "yield point 1[56][0-9.]+ MPa \\(offset method: 1[56]")
+  html <- html_report(list(evaluation))
+  expect_match(html, "<td>Ramberg-Osgood fit</td>.*<td>Offset method</td>.*<td>Offset</td>")
+  expect_match(html, "not part of ASTM E3076", fixed = TRUE)
+  # range of the fit
+  expect_match(html, "(0.8 to 1.25 times the offset strain)", fixed = TRUE)
+  expect_match(html, "see the <a href=\"https://[^\"]*\"[^>]*>vignette on the yield point</a> of sdarr")
+  single <- single_values(evaluation)
+  expect_equal(single$value[single$section == "Yield Point"], c(evaluation$yield$fit, value, 0.002))
+  combined <- combined_values(list(evaluation, without))
+  expect_equal(combined[combined$parameter == "Yield point (offset method)", 5], exact_text(value))
+  expect_match(as.character(overview_table(list(evaluation, evaluation))), "Yield point")
+  expect_no_match(as.character(overview_table(list(without, without))), "Yield point")
+  expect_match(changed_settings(evaluation$settings), "Select the yield point there")
+})
+
+test_that("a missing yield point is reported", {
+  # the test ends before a plastic strain of 0.002
+  record <- read_records(example_file())
+  data <- record[[1]]$data
+  record[[1]]$data <- data[data$stress < 150, ]
+  evaluation <- evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE)))[[1]]
+  expect_null(evaluation$error)
+  expect_true(is.na(best_yield(evaluation$yield)))
+  expect_null(yield_values(evaluation))
+  expect_match(cli_line(evaluation), "No yield point: the test record does not intersect")
+  expect_match(html_report(list(evaluation)), "does not intersect", fixed = TRUE)
+  expect_match(as.character(overview_table(list(evaluation, evaluation))), "none")
+})
+
+test_that("noise is reported for the yield point only", {
+  evaluate <- function(yield) {
+    evaluate_records(record, utils::modifyList(settings, list(add_yield = yield)))[[1]]
+  }
+  record <- read_records(example_file())
+  set.seed(50041180)
+  record[[1]]$data$stress <- record[[1]]$data$stress + stats::rnorm(nrow(record[[1]]$data), sd = 3)
+  expect_match(evaluate(TRUE)$notes, "limit of the noise", all = FALSE)
+  expect_length(evaluate(FALSE)$notes, 0)
+})
+
+test_that("notes explain a missing method or a difference of the methods", {
+  evaluation <- evaluate_records(
+    read_records(example_file()), utils::modifyList(settings, list(add_yield = TRUE))
+  )[[1]]
+  notes <- function(...) {
+    evaluation$yield <- utils::modifyList(evaluation$yield, list(...))
+    list("notes" = yield_notes(evaluation$result, evaluation$yield), "values" = yield_values(evaluation))
+  }
+  expect_length(notes()$notes, 0)
+  expect_match(notes(fit = 163)$notes, "differ by")
+  only_offset <- notes(fit = NA_real_)
+  expect_match(only_offset$notes, "at least five points with a plastic deformation of 0.0016 to 0.0025")
+  expect_equal(only_offset$values$parameter, c("Yield point (offset method)", "Offset"))
+  expect_match(notes(intersection = NA_real_)$notes, "only given by the fit")
+})
+
+test_that("few points around the yield point give the offset method only", {
+  record <- read_records(example_file())
+  data <- record[[1]]$data
+  slope <- 69000
+  plastic <- data$strain - data$stress / slope
+  around <- plastic > 0.0014 & plastic < 0.0027
+  record[[1]]$data <- data[!around | seq_along(plastic) %in% which(around)[1:3], ]
+  evaluation <- evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE)))[[1]]
+  expect_true(is.na(evaluation$yield$fit))
+  expect_equal(evaluation$yield$intersection, 160, tolerance = 0.02)
+  expect_no_warning(ggplot2::ggplot_build(record_plot(evaluation, "yield")))
+  expect_match(html_report(list(evaluation)), "at least five points", fixed = TRUE)
+  expect_match(cli_line(evaluation), "yield point 1[56][0-9.]+, all")
+})
+
+test_that("the yield point needs an offset for an extension", {
   record <- read_records(example_file())
   evaluate <- function(...) {
-    evaluate_records(record, utils::modifyList(settings, list("fit" = TRUE, ...)))[[1]]
+    evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE, ...)))[[1]]
   }
-  near <- evaluate()
-  expect_equal(near$range, c(0.8, 1.25) * 0.002)
-  whole <- evaluate(whole_curve = TRUE)
-  expect_gt(whole$range[2], 0.05)
-  expect_equal(whole$result$ramberg_osgood$yield.y, near$result$ramberg_osgood$yield.y)
-  # the test record follows the Ramberg-Osgood equation with an exponent of 12
-  expect_equal(as.numeric(whole$result$ramberg_osgood$exponent), 12, tolerance = 0.05)
-  expect_match(range_text(near), "0.0016 to 0.0025 .*deviates by up to [0-9]+ %")
-  expect_match(range_text(whole), "whole curve")
-  expect_match(changed_settings(whole$settings), "exponent from the whole curve")
+  extension <- evaluate(x_unit = "mm", y_unit = "kN")
+  expect_null(extension$yield)
+  expect_match(extension$notes, "0.002 times the gauge length")
+  expect_match(cli_line(extension), "No yield point")
+  expect_match(html_report(list(extension)), "No yield point", fixed = TRUE)
+
+  extension <- evaluate(x_unit = "mm", y_unit = "kN", offset = 0.002)
+  expect_false(is.na(extension$yield$fit))
+  expect_match(html_report(list(extension)), "original cross-sectional area", fixed = TRUE)
+  expect_match(html_report(list(extension)), "(0.8 to 1.25 times the offset)", fixed = TRUE)
+  expect_match(offset_text("mm"), "gauge length for a tensile test, or 0.002 times the center span")
+  # the kind of test is not known
+  expect_equal(offset_label("%"), "Offset (plastic deformation in %)")
+  expect_equal(offset_label(""), "Offset (plastic deformation)")
+  expect_match(yield_text(evaluate()), "Tensile test: .*Bending test: offset yield strength in bending")
 })
 
-test_that("the plot of the fit agrees with the fit by sdarr", {
+test_that("a strain with the unit of a length is shown as extension", {
+  expect_equal(axis_name("Strain", "mm"), "Extension")
+  expect_equal(axis_name("Strain", "%"), "Strain")
+  expect_equal(axis_name("Dehnung", "mm"), "Extension")
+  expect_equal(axis_name("Displacement", "mm"), "Displacement")
+  expect_equal(axis_name("stress", "kN"), "Force")
+
+  record <- read_records(example_file())
   evaluation <- evaluate_records(
-    read_records(example_file()), utils::modifyList(settings, list("fit" = TRUE))
+    record, utils::modifyList(settings, list(x_unit = "mm", y_unit = "kN"))
   )[[1]]
-  plot <- record_plot(evaluation$result, "ramberg-osgood", range = evaluation$range)
-  expect_no_warning(built <- ggplot2::ggplot_build(plot))
-  bands <- built$data[[1]]
-  slope <- evaluation$result$sdar$sdar
-  expect_equal(bands$ymin[1], as.numeric(slope$y.lowerBound))
-  expect_equal(bands$ymax[1], as.numeric(slope$y.upperBound))
-  fit <- built$data[[3]]
-  expect_equal(evaluation$result$fun(fit$y), fit$x)
-  expect_setequal(levels(built$layout$layout$panel), c("up to the maximum", "around the yield point"))
+  expect_match(columns_text(evaluation), "strain (x, extension in mm), stress (y, force in kN)", fixed = TRUE)
+  expect_match(attr(used_record(evaluation$result), "axes")$x, "Extension")
+  # the slope does not depend on the names
+  expect_equal(
+    as.numeric(evaluation$result$sdar$finalSlope),
+    as.numeric(evaluate_records(record, settings)[[1]]$result$sdar$finalSlope)
+  )
+})
+
+test_that("a yield point within the linear region is reported", {
+  record <- read_records(example_file())
+  evaluate <- function(offset) {
+    evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE, offset = offset)))[[1]]
+  }
+  expect_length(evaluate(0.002)$notes, 0)
+  expect_match(evaluate(1e-6)$notes[1], "within the linear region")
+})
+
+test_that("the plot of the yield point agrees with the results", {
+  evaluation <- evaluate_records(
+    read_records(example_file()), utils::modifyList(settings, list("add_yield" = TRUE))
+  )[[1]]
+  expect_no_warning(built <- ggplot2::ggplot_build(record_plot(evaluation, "yield")))
+  slope <- evaluation$result$sdar
+  expect_equal(built$data[[1]]$ymin, as.numeric(slope$y.lowerBound))
+  expect_equal(built$data[[1]]$ymax, as.numeric(slope$y.upperBound))
+  # the points are on the shifted line, the fitted curve passes the first one
+  line <- built$data[[3]]
+  curve <- built$data[[4]]
+  points <- built$data[[5]]
+  expect_equal(points$y, c(evaluation$yield$fit, evaluation$yield$intersection))
+  expect_equal(stats::approx(line$x, line$y, points$x)$y, points$y)
+  expect_equal(stats::approx(curve$x, curve$y, points$x[1])$y, points$y[1], tolerance = 1e-5)
 })

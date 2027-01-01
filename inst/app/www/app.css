@@ -50,10 +50,12 @@ table.about th { font-weight: 400; color: #565d66; }
   .sidebar #edition .shiny-options-group { display: flex; flex: none; column-gap: .5rem; }
   .sidebar #edition .radio-inline { margin: 0; white-space: nowrap; }
   .sidebar #offset { flex: 0 0 6rem; }
+  .sidebar .note { margin: -.25rem 0 .55rem; font-size: .8rem; }
   .sidebar details summary { margin-bottom: .35rem; }
   /* the button stays visible in low windows */
   .sidebar #evaluate { position: sticky; bottom: .5rem; z-index: 2; margin-top: .4rem; padding: .35rem; box-shadow: 0 0 0 .5rem #f1f4f5; }
 }
+.note { color: #565d66; }
 .record-link { padding: 0; font: inherit; text-align: left; vertical-align: baseline; }
 table.files { margin-top: 1rem; }
 .overview td:first-child { min-width: 13rem; overflow-wrap: anywhere; }

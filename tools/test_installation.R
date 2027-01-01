@@ -210,17 +210,16 @@ check("option", "--pysdar", {
   c(current$problem, former$problem, expect(nrow(read(current)) == 29 && nrow(read(former)) == 29, "number of rows"),
     expect(agrees(as.numeric(read(former)$V2[23]), slope), "slope"))
 })
-check("option", "--ramberg-osgood, --offset, and --whole-curve", {
-  exponent <- function(result) {
+check("option", "--yield and --offset", {
+  yield <- function(result) {
     values <- utils::read.csv(result$csv)
-    values$value[grepl("Exponent", values$parameter)]
+    values$value[grepl("Yield point", values$parameter)]
   }
-  near <- single("fit", "--ramberg-osgood")
-  offset <- single("fit_offset", "--offset", "0.001")
-  curve <- single("fit_curve", "--whole-curve")
-  c(near$problem, offset$problem, curve$problem, expect(length(exponent(near)) == 1, "no exponent"),
-    expect(length(exponent(offset)) == 1, "no exponent with --offset"),
-    expect(exponent(near) != exponent(curve), "the option --whole-curve has no effect"))
+  default <- single("yield", "--yield")
+  offset <- single("yield_offset", "--offset", "0.001")
+  c(default$problem, offset$problem, expect(length(yield(default)) == 2, "no yield point"),
+    expect(isTRUE(all(abs(yield(default) / 160 - 1) < 0.01)), "yield point"),
+    expect(isTRUE(all(yield(offset) < yield(default))), "the option --offset has no effect"))
 })
 check("option", "names of the columns, units, line with names", {
   names <- single("names", "-x", "strain", "-y", "stress", "-r", "1", "--x-unit", "mm/mm", "--y-unit", "N/mm2")
@@ -263,7 +262,7 @@ if (is.null(browser)) {
   note("option", "--pdf", "skipped", "neither Chrome, Edge, nor Chromium was found")
 } else {
   check("option", paste0("--pdf (", basename(browser), ")"), {
-    result <- single("pdf", "--pdf", "--ramberg-osgood")
+    result <- single("pdf", "--pdf", "--yield")
     c(result$problem, expect(file.exists(result$pdf) && file.size(result$pdf) > 20000 &&
       identical(readBin(result$pdf, "raw", 4), charToRaw("%PDF")), "no valid pdf file"))
   })
