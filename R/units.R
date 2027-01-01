@@ -49,7 +49,7 @@ offset_label <- function(x_unit) {
 #' @noRd
 offset_text <- function(x_unit) {
   paste0(
-    "the plastic deformation at the yield point depends on the test for x in ", x_unit,
+    "for x in ", x_unit, ", the offset depends on the test",
     if (unit_kind(x_unit) == "length") paste0(": ", length_offset), "."
   )
 }
@@ -68,7 +68,7 @@ unit_hint <- function(x, unit, yield = FALSE) {
   paste0(
     "x reaches ", signif(largest, 3), ", but ",
     if (kind == "none") "has no unit" else paste("its unit is", unit),
-    ". The values may be given in % or as extension, e.g. in mm."
+    ". The values may be in % or an extension, e.g. in mm."
   )
 }
 
@@ -100,8 +100,8 @@ axis_name <- function(name, unit) {
 yield_text <- function(evaluation) {
   if (unit_kind(evaluation$settings$y_unit) == "force") {
     paste(
-      "Tensile test: divide the force by the original cross-sectional area for the yield strength.",
-      "Bending test: the yield point describes the specimen and not the material."
+      "Tensile test: divide the force by the original cross-sectional area to get the yield",
+      "strength. Bending test: the yield point describes the specimen, not the material."
     )
   } else {
     paste(

@@ -57,7 +57,7 @@ app_ui <- function() {
           numericInput("offset", offset_label(""),
             value = default_offset(""), min = 0, step = 0.001
           ),
-          p(class = "note", "Additional evaluation, not part of ASTM E3076")
+          p(class = "note", "Not part of ASTM E3076")
         ),
         tags$details(
           tags$summary("File format and units"),
@@ -83,9 +83,8 @@ app_ui <- function() {
     ),
     div(
       id = "no-response", class = "message fail", role = "alert", hidden = NA,
-      "The app has not responded for more than a minute. This web browser may not be supported:",
-      "try the current version of Chrome, Edge, Brave, or Firefox, or ",
-      external_link(app_info$repository, "install the app on your computer"), "."
+      "The app has been busy for more than a minute. Large test records can take several minutes.",
+      "If nothing happens, try the current version of Chrome, Edge, or Brave."
     ),
     uiOutput("hints"),
     conditionalPanel("!output.detail", uiOutput("groups")),

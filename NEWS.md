@@ -4,12 +4,8 @@
   saved in a single report and a single csv file. The names of the columns and the units may
   differ between the files. Files that can not be evaluated are reported, the others are not
   affected.
-* The app can be installed as the R package `sdarrapp` and started with `run_app()`.
-* Added a command line interface. The names of the options are the same as for pySDAR, and the
-  csv files can be saved with its layout.
 * The Ramberg-Osgood fit is used for the yield point only, which is also given by the offset method
-  for comparison. The exponent is still available with `fit_ramberg_osgood()` of sdarr. It is
-  selected with `--yield` on the command line.
+  for comparison. The exponent is still available with `fit_ramberg_osgood()` of sdarr.
 * Columns named strain or stress are shown as extension or force when their unit is a length or a
   force.
 * A hint is given for values that are too large for the unit of a strain, e.g. mm/mm, and a note
@@ -21,4 +17,6 @@
 * The printed report has two pages for each of the test records.
 * Test records in reversed order are refused with a clear message.
 * The sidebar is more compact and fits on the screen without scrolling.
-* Uses sdarr 0.10.2.
+* A warning is given next to the quality metrics when the fit range is probably affected by a toe
+  region or beyond the yield point, as the quality metrics may pass nevertheless.
+* Uses sdarr 0.11.0.

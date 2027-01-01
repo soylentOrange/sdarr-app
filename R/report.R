@@ -94,13 +94,13 @@ yield_introduction <- function(evaluation) {
   # an extension or a displacement is no strain
   strain <- unit_kind(evaluation$settings$x_unit) %in% c("none", "ratio", "percent", "micro")
   htmltools::tags$p(
-    "This evaluation is an addition and not part of ASTM E3076. The Ramberg-Osgood fit uses all",
+    "This evaluation is not part of ASTM E3076. The Ramberg-Osgood fit uses all points around the",
     paste0(
-      "points around the yield point (", paste(fit_interval(), collapse = " to "),
-      " times the offset", if (strain) " strain", "), so that it is less sensitive to noise, see the "
+      "yield point (", paste(fit_interval(), collapse = " to "), " times the offset",
+      if (strain) " strain", "), which makes it less sensitive to noise. The "
     ),
-    external_link(app_info$yield_url, "vignette on the yield point"),
-    " of sdarr. The offset method is given for comparison."
+    external_link(app_info$yield_url, "sdarr documentation"),
+    " explains the method. The offset method is given for comparison."
   )
 }
 
@@ -224,6 +224,24 @@ check_summary <- function(evaluation) {
   list("failed" = failed, "count" = count, "text" = text)
 }
 
+#' Result of the quality checks and the warning on the fit range, used by the app and the report
+#' @noRd
+verdict <- function(evaluation) {
+  checks <- check_summary(evaluation)
+  warning <- fit_range_warning(evaluation$result)
+  metrics <- if (checks$failed == 0) {
+    "All quality metrics passed"
+  } else {
+    sub("^([0-9]+ of [0-9]+)", "\\1 quality checks", checks$text)
+  }
+  htmltools::tags$div(
+    class = paste("verdict", if (checks$failed > 0) "fail" else if (is.null(warning)) "pass" else "warn"),
+    role = "status",
+    if (is.null(warning)) metrics else paste0(warning$label, ". ", metrics, "."),
+    if (!is.null(warning)) htmltools::tags$p(warning$text)
+  )
+}
+
 #' Names of the columns used, "" for test records with an error
 #' @noRd
 columns_text <- function(evaluation) {
@@ -260,6 +278,7 @@ overview_table <- function(evaluations, link = function(i, name) name) {
     table <- sdarr::sdar_report(evaluation$result)$table
     slope <- table[table$parameter == "Final slope", ]
     checks <- check_summary(evaluation)
+    warning <- fit_range_warning(evaluation$result)
     tags$tr(
       tags$td(link(i, evaluation$name)), if (differ) tags$td(columns[i]),
       tags$td(class = "number", value_text(slope)),
@@ -267,7 +286,10 @@ overview_table <- function(evaluations, link = function(i, name) name) {
         values <- yield_values(evaluation)
         tags$td(class = "number", if (is.null(values)) "none" else value_text(values[1, ]))
       },
-      tags$td(class = if (checks$failed == 0) "pass" else "fail", checks$text)
+      tags$td(
+        class = if (checks$failed > 0) "fail" else if (is.null(warning)) "pass" else "warn",
+        checks$text, if (!is.null(warning)) tags$div(class = "warn", warning$label)
+      )
     )
   })
   tags$table(
@@ -307,6 +329,7 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
       line("Specimen", evaluation$specimen), line("Lab", lab), line("Date", report$date),
       line("Test record", evaluation$name), line("Columns", columns_text(evaluation))
     ),
+    if (!is.null(fit_range_warning(result))) verdict(evaluation),
     subheading("Slope determination results"),
     report_table(report, "results"),
     subheading("Quality metrics"),

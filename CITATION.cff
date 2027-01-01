@@ -7,17 +7,19 @@ authors:
   - family-names: Wendlandt
     given-names: Robert
     orcid: "https://orcid.org/0000-0001-6368-1622"
-    affiliation: "Department of Orthopedics and Trauma Surgery, University of Luebeck, Luebeck, Germany"
+    affiliation: >-
+      Department of Orthopedics and Trauma Surgery, University of Luebeck, Luebeck, Germany;
+      Department of Orthopedics and Trauma Surgery, University Hospital Schleswig-Holstein, Campus Luebeck, Luebeck, Germany
 abstract: >-
-  Web app and command line interface for the R package sdarr. It determines the slope in
-  the linear region of test records according to ASTM E3076 (editions of 2025 and 2018).
+  Web app for the R package sdarr. It determines the slope in the linear region of test
+  records according to ASTM E3076 (editions of 2025 and 2018).
 license: MIT
 repository-code: "https://github.com/soylentOrange/sdarr-app"
 references:
   - type: software
     title: "sdarr: Slope Determination by Analysis of Residuals"
-    version: 0.10.2
-    doi: 10.5281/zenodo.25700470
+    version: 0.11.0
+    doi: 10.5281/zenodo.25838112
     authors:
       - family-names: Wendlandt
         given-names: Robert

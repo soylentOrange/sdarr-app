@@ -10,6 +10,9 @@
 .verdict { font-size: 1.3rem; font-weight: 700; padding: .5rem .9rem; border-left: 5px solid; margin-bottom: 1rem; }
 .verdict.pass { color: #1f6b3a; background: #edf5ef; }
 .verdict.fail { color: #a8201a; background: #fbefee; }
+.verdict.warn { color: #8a4b00; background: #fdf3e3; }
+.verdict p { margin: .25rem 0 0; font-size: .95rem; font-weight: 400; }
+.overview .warn { color: #8a4b00; font-weight: 700; }
 .modal-body .verdict { font-size: 1.05rem; margin-bottom: .5rem; }
 .message { padding: .6rem .9rem; margin: .75rem 0; border-left: 5px solid; }
 .message.fail { color: #a8201a; background: #fbefee; }

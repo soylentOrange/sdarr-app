@@ -10,18 +10,10 @@ reference_links <- list(
 result_view <- function(evaluation, back = NULL) {
   result <- evaluation$result
   report <- sdarr::sdar_report(result)
-  checks <- check_summary(evaluation)
   tagList(
     back,
     if (!is.null(back)) h2(evaluation$name),
-    div(
-      class = paste("verdict", if (checks$failed == 0) "pass" else "fail"), role = "status",
-      if (checks$failed == 0) {
-        "All quality metrics passed"
-      } else {
-        sub("^([0-9]+ of [0-9]+)", "\\1 quality checks", checks$text)
-      }
-    ),
+    verdict(evaluation),
     layout_columns(
       col_widths = breakpoints(sm = 12, xl = c(7, 5)),
       div(
@@ -69,16 +61,27 @@ overview <- function(evaluations) {
   valid <- succeeded(evaluations)
   passed <- sum(vapply(valid, function(evaluation) check_summary(evaluation)$failed == 0, NA))
   all_passed <- passed == length(evaluations)
+  warned <- sum(vapply(valid, function(evaluation) {
+    !is.null(fit_range_warning(evaluation$result))
+  }, NA))
   tagList(
     div(
-      class = paste("verdict", if (all_passed) "pass" else "fail"), role = "status",
+      class = paste("verdict", if (!all_passed) "fail" else if (warned > 0) "warn" else "pass"),
+      role = "status",
       if (all_passed) {
         paste("All quality metrics passed for all", passed, "test records")
       } else {
         paste("All quality metrics passed for", passed, "of", length(evaluations), "test records")
+      },
+      if (warned > 0) {
+        tags$p(
+          "The fit range is probably outside the linear region for",
+          if (warned == 1) "1 test record." else paste(warned, "test records."),
+          "Quality metrics can still pass in this case."
+        )
       }
     ),
-    p("Select a test record for its plots and quality metrics."),
+    p("Select a test record to see its plots and quality metrics."),
     overview_table(evaluations, link = function(i, name) {
       tags$button(
         type = "button", class = "btn btn-link record-link",
@@ -212,7 +215,7 @@ app_server <- function(input, output, session) {
     records(read_records(files()$path, files()$name, input$separator, input$decimal))
     if (length(records()) == 1) problem(records()[[1]]$error)
     if (length(readable()) == 0) {
-      if (length(records()) > 1) problem("None of the files can be read.")
+      if (length(records()) > 1) problem("None of the files could be read.")
       return()
     }
 
@@ -268,9 +271,9 @@ app_server <- function(input, output, session) {
       class = "groups",
       h2("Other columns or units"),
       p(
-        "The columns in the sidebar are used for",
-        if (length(first) == 1) first else paste(first[1], "and", length(first) - 1, "more"),
-        "only. Check the columns of the other test records:"
+        "The columns in the sidebar only apply to",
+        paste0(if (length(first) == 1) first else paste(first[1], "and", length(first) - 1, "more"), "."),
+        "Check the columns of the other test records:"
       ),
       lapply(others, function(group) {
         group_inputs(records()[which(groups() == group)], group_id(group))
@@ -334,7 +337,7 @@ app_server <- function(input, output, session) {
       div(
         class = "message hint", role = "status",
         if (several) strong(paste0(records()[[members[1]]]$name, if (length(members) > 1) " and others", ": ")),
-        hint, "The value of the slope is not affected, but its unit is, and the offset of the",
+        hint, "This does not change the value of the slope, but its unit and the offset of the",
         "yield point.",
         lapply(c("%", "mm"), function(unit) {
           tags$button(
@@ -404,7 +407,7 @@ app_server <- function(input, output, session) {
       problem(if (count == 1) {
         result[[1]]$error
       } else {
-        paste("None of the test records can be evaluated.", result[[1]]$name, "-", result[[1]]$error)
+        paste("None of the test records could be evaluated.", result[[1]]$name, "-", result[[1]]$error)
       })
       return()
     }
@@ -432,12 +435,12 @@ app_server <- function(input, output, session) {
     if (length(records()) == 0) {
       return(div(
         class = "start",
-        h2("Choose test records to begin"),
+        h2("Open your test records"),
         p(
-          "The files need one column for x (strain or displacement) and one for y",
+          "Each file needs a column for x (strain or displacement) and a column for y",
           "(stress or force). Column names, units, separator and decimal mark are detected."
         ),
-        p("Several files are evaluated with the same settings."),
+        p("If you open several files, they are evaluated with the same settings."),
         message,
         actionButton("example", "Try the example record", class = "btn-outline-primary")
       ))
@@ -580,9 +583,9 @@ app_server <- function(input, output, session) {
         open = if (!passed) NA,
         tags$summary("Show all values"),
         p(
-          nrow(comparison), "values are compared. Their selection differs between both test records:",
-          "pySDAR gives the percentages of the edition of 2018, but neither the digital resolution",
-          "of the edition of 2025 nor the number of points in the search range."
+          nrow(comparison), "values are compared. The two test records use different values:",
+          "pySDAR gives the percentages of the 2018 edition, but not the digital resolution of the",
+          "2025 edition or the number of points in the search range."
         ),
         tags$table(
           class = "values",
@@ -615,7 +618,7 @@ app_server <- function(input, output, session) {
       footer = modalButton("Close"),
       p(
         paste0(software_text(), ", ", R.version$platform, "."),
-        "Values agree when their relative deviation is 1e-6 or less."
+        "Values agree if their relative deviation is 1e-6 or less."
       ),
       version_notice(),
       h2("Built-in test record"),

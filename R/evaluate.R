@@ -22,6 +22,30 @@ evaluate_record <- function(data, x, y, edition = "2025", offset = NULL) {
   list("result" = result, "yield" = yield, "notes" = yield_notes(result, yield))
 }
 
+#' Warnings of sdarr on a fit range that is probably not within the linear region
+#'
+#' The quality metrics may pass nevertheless, e.g. for a toe region with a constant slope.
+#'
+#' @returns list with a short text (`label`), used next to the quality metrics, and an
+#'   explanation (`text`), NULL when there is no warning
+#' @noRd
+fit_range_warning <- function(result) {
+  if (isTRUE(result$settings$beyond_yield)) {
+    list(
+      "label" = "Fit range probably beyond the yield point",
+      "text" = paste(
+        "The fitted line is far above the start of the test record, so the slope is probably far too",
+        "low. Check the plot of the final fit."
+      )
+    )
+  } else if (isTRUE(result$settings$toe)) {
+    list(
+      "label" = "Fit range probably affected by a toe region",
+      "text" = "Slope increases after the start of the fit range. Check the plot of the final fit."
+    )
+  }
+}
+
 #' Range of the Ramberg-Osgood fit in multiples of the offset, the default of sdarr
 #' @noRd
 fit_interval <- function() eval(formals(sdarr::fit_ramberg_osgood)$interval)
@@ -72,16 +96,20 @@ yield_notes <- function(result, yield) {
   best <- best_yield(yield)
   if (is.na(best)) {
     return(paste(
-      "No yield point: the test record does not intersect the shifted elastic line.",
-      "The test may have ended before, or the offset does not match the unit of x."
+      "No yield point: the test record does not intersect the shifted elastic line before its",
+      "maximum. Either the test ended too early, the offset does not match the unit of x, or the",
+      "maximum is an upper yield strength."
     ))
+  }
+  if (!is.null(fit_range_warning(result))) {
+    return("The yield point is not reliable because it depends on the slope, which is probably wrong.")
   }
   if (best < as.numeric(result$sdar$y.upperBound)) {
     # e.g. for a wrong unit of x
     return(paste(
-      "The yield point may not be reliable: it is within the linear region used for the slope.",
-      "Check the unit of x and the offset. Check the plot for a material with an upper and a lower",
-      "yield strength."
+      "The yield point may not be reliable because it is within the linear region used for the slope.",
+      "Check the unit of x and the offset. If the material has an upper and a lower yield strength,",
+      "check the plot."
     ))
   }
   noise <- result$Data_Quality_Metrics$Noise
@@ -94,17 +122,17 @@ yield_notes <- function(result, yield) {
     )
   } else if (is.na(yield$intersection)) {
     paste(
-      "The test record does not intersect the shifted elastic line, so that the yield point is",
-      "only given by the fit."
+      "The test record does not intersect the shifted elastic line, so the yield point is only given",
+      "by the fit."
     )
   } else if (noisy) {
     paste(
-      "The test record exceeds the limit of the noise. Prefer the Ramberg-Osgood fit, as the",
-      "offset method depends on few data points only."
+      "The noise exceeds the limit. Use the result of the Ramberg-Osgood fit, because the offset",
+      "method depends on only a few data points."
     )
   } else if (difference > yield_difference) {
     paste0(
-      "The results of both methods differ by ", signif(difference, 2), " %. Check the plot, ",
+      "The results of both methods differ by ", signif(difference, 2), " %. Check the plot: ",
       "the fit needs a smooth transition from elastic to plastic deformation."
     )
   } else {

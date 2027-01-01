@@ -8,8 +8,8 @@ app_info <- list(
   # DOI of the app at Zenodo, available after the first release
   doi = NULL,
   # the app is built with this release of sdarr
-  sdarr_version = "0.10.2",
-  sdarr_doi = "10.5281/zenodo.25700470",
+  sdarr_version = "0.11.0",
+  sdarr_doi = "10.5281/zenodo.25838112",
   sdarr_url = "https://soylentorange.github.io/sdarr/",
   # explanation of both methods
   yield_url = "https://soylentorange.github.io/sdarr/articles/ramberg_osgood.html#theory"
@@ -68,11 +68,11 @@ runs_locally <- function(hostname) {
 privacy_notice <- function(local) {
   if (local) {
     paste(
-      "Your test records stay on this computer: they are evaluated locally and are not",
-      "sent to any server."
+      "Your test records stay on this computer. They are evaluated locally and are not uploaded to",
+      "a server."
     )
   } else {
-    "Your test records are sent to the server of this app for evaluation."
+    "Your test records are uploaded to the server of this app for evaluation."
   }
 }
 
@@ -85,9 +85,9 @@ about_text <- function(local) {
   htmltools::tagList(
     version_notice(),
     htmltools::tags$p(
-      "This app determines the slope in the linear region of a test record by Slope",
-      "Determination by Analysis of Residuals (SDAR) as standardized in ASTM E3076.",
-      "All calculations are done by the R package sdarr."
+      "This app determines the slope of the linear region of a test record according to ASTM",
+      "E3076 (Slope Determination by Analysis of Residuals, SDAR). All calculations are done by",
+      "the R package sdarr."
     ),
     htmltools::tags$table(
       class = "about",
@@ -106,7 +106,10 @@ about_text <- function(local) {
         external_link("https://orcid.org/0000-0001-6368-1622", "ORCID"),
         htmltools::tags$br(),
         "Department of Orthopedics and Trauma Surgery, University of Luebeck,",
-        "Luebeck, Germany"
+        "Luebeck, Germany",
+        htmltools::tags$br(),
+        "Department of Orthopedics and Trauma Surgery, University Hospital Schleswig-Holstein,",
+        "Campus Luebeck, Luebeck, Germany"
       ),
       row("License", "MIT")
     ),
@@ -115,15 +118,15 @@ about_text <- function(local) {
       privacy_notice(local),
       if (local) {
         paste(
-          "Reports are created locally, too. The app uses neither cookies nor any analysis",
-          "of its usage."
+          "Reports are also created locally. The app does not use cookies or track its",
+          "usage."
         )
       }
     ),
     if (identical(R.version$os, "emscripten")) {
       htmltools::tags$p(
-        "Only the app itself is downloaded. It is hosted by GitHub Pages, and GitHub logs",
-        "the IP address of visitors for security purposes, see ",
+        "The app is hosted on GitHub Pages, where GitHub logs the IP addresses of visitors for",
+        "security purposes, see ",
         external_link(
           "https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages",
           "About GitHub Pages"
@@ -132,9 +135,9 @@ about_text <- function(local) {
     },
     htmltools::tags$h2("Notes"),
     htmltools::tags$p(
-      "This is an independent implementation, which is neither affiliated with nor",
-      "endorsed by ASTM International. Refer to the standard for the requirements."
+      "This is an independent implementation. It is not affiliated with or endorsed by ASTM",
+      "International. Refer to the standard for its requirements."
     ),
-    htmltools::tags$p("Please cite sdarr with the version and DOI above when you publish results.")
+    htmltools::tags$p("If you publish results, please cite sdarr with the version and DOI above.")
   )
 }

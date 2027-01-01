@@ -136,7 +136,7 @@ save_record("percent.csv", c("strain,stress", "%,MPa", rows(",", format(100 * as
 valid <- list.files(formats)
 
 invalid <- c(
-  "empty.csv" = "The file is empty", "text.csv" = "Less than 10 lines", "short.csv" = "Less than 10 lines",
+  "empty.csv" = "The file is empty", "text.csv" = "Fewer than 10 lines", "short.csv" = "Fewer than 10 lines",
   "excel.csv" = "Excel or zip file", "reversed.csv" = "unfit for processing"
 )
 save_record("empty.csv", character(), end = "")
