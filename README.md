@@ -112,17 +112,22 @@ value of the test record, the app cannot determine a yield point.
 
 ## Limits
 
-The app is designed for typical test records with a few thousand points. Larger records take much
-longer because every possible fit range is evaluated. Use the downsampling option in this case.
+The app is designed for typical test records with a few thousand points. The standard requires that
+every possible fit range is evaluated, so the
+[processing time](https://soylentorange.github.io/sdarr/articles/speed_improvement.html) increases
+with the square of the number of points in the search range. Use the downsampling option for larger
+records.
 
 Files can be up to 5 MB in size, which is roughly 200,000 points. For larger files, use
 [sdarr](https://soylentorange.github.io/sdarr/) in R.
 
 ## Comparison with pySDAR
 
-[pySDAR](https://sourceforge.net/projects/pysdar/) is another program for ASTM E3076. It uses the
-2018 edition, so select this edition in sdarr-app if you want to compare the quality metrics. The
-slope is the same for both editions.
+[pySDAR](https://sourceforge.net/projects/pysdar/) is a program by the Naval Nuclear Laboratory
+([Madey et al., 2025](https://doi.org/10.1520/STP165420240023)). ASTM E3076-25 refers to it for
+analyzing data and for validating other software. pySDAR itself uses the 2018 edition, so select
+this edition in sdarr-app if you want to compare the quality metrics. The slope is the same for both
+editions.
 
 Both programs give the same results for File 01 of the ASTM reference data set and for the
 [round robin data sets](https://soylentorange.github.io/sdarr/articles/round_robin_validation.html).

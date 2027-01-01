@@ -107,7 +107,9 @@ save_section <- function(count) {
     ),
     div(
       class = "downloads",
-      download_button("report", "Save report (html)"),
+      actionButton("report", "Save report (html)",
+        icon = icon("download"), class = "btn-outline-primary"
+      ),
       actionButton("print", "Print or save as PDF", class = "btn-outline-primary"),
       download_button("values", "Save values (csv)")
     )
@@ -541,14 +543,13 @@ app_server <- function(input, output, session) {
       }))
     })
   }
-  output$report <- downloadHandler(
-    filename = function() file_name(".html"),
-    content = function(file) {
-      make_report(isTRUE(input$include_data), function(html) {
-        writeLines(html, file, useBytes = TRUE)
-      })
-    }
-  )
+  # the published app can not wait for a report in downloadHandler(), so the browser saves it
+  observeEvent(input$report, {
+    name <- file_name(".html")
+    make_report(isTRUE(input$include_data), function(html) {
+      session$sendCustomMessage("save_report", list("html" = html, "name" = name))
+    })
+  })
   output$values <- downloadHandler(
     filename = function() file_name(".csv"),
     content = function(file) write_values(selected(), file)
