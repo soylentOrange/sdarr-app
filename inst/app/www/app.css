@@ -10,6 +10,9 @@
 .verdict { font-size: 1.3rem; font-weight: 700; padding: .5rem .9rem; border-left: 5px solid; margin-bottom: 1rem; }
 .verdict.pass { color: #1f6b3a; background: #edf5ef; }
 .verdict.fail { color: #a8201a; background: #fbefee; }
+.verdict.warn { color: #8a4b00; background: #fdf3e3; }
+.verdict p { margin: .25rem 0 0; font-size: .95rem; font-weight: 400; }
+.overview .warn { color: #8a4b00; font-weight: 700; }
 .modal-body .verdict { font-size: 1.05rem; margin-bottom: .5rem; }
 .message { padding: .6rem .9rem; margin: .75rem 0; border-left: 5px solid; }
 .message.fail { color: #a8201a; background: #fbefee; }
@@ -51,11 +54,15 @@ table.about th { font-weight: 400; color: #565d66; }
   .sidebar #edition .radio-inline { margin: 0; white-space: nowrap; }
   .sidebar #offset { flex: 0 0 6rem; }
   .sidebar .note { margin: -.25rem 0 .55rem; font-size: .8rem; }
+  .sidebar .help .note { margin-top: 0; }
+  .sidebar #options .checkbox { margin-bottom: .2rem; }
   .sidebar details summary { margin-bottom: .35rem; }
+  .sidebar .sidebar-heading + .note { margin: 0 0 .35rem; }
   /* the button stays visible in low windows */
   .sidebar #evaluate { position: sticky; bottom: .5rem; z-index: 2; margin-top: .4rem; padding: .35rem; box-shadow: 0 0 0 .5rem #f1f4f5; }
 }
 .note { color: #565d66; }
+.sidebar-heading { font-size: .95rem; font-weight: 700; margin: .5rem 0 0; border-top: 1px solid #cfd6da; padding-top: .6rem; }
 .record-link { padding: 0; font: inherit; text-align: left; vertical-align: baseline; }
 table.files { margin-top: 1rem; }
 .overview td:first-child { min-width: 13rem; overflow-wrap: anywhere; }
@@ -67,3 +74,7 @@ table.files { margin-top: 1rem; }
 .group .form-group { margin-bottom: .6rem; }
 .message.hint { color: #1b1f24; background: #fdf6e3; border-color: #b7791f; }
 .message.hint .btn { margin-left: .75rem; }
+.message.hint ul { margin: .25rem 0 0; }
+.group details { grid-column: 1 / -1; max-width: 25rem; }
+.help table.values { font-size: .85rem; margin-bottom: .5rem; }
+#options_used { font-weight: 700; }

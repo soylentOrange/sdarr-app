@@ -18,3 +18,11 @@ $(function () {
     setTimeout(restart, 0);
   });
 });
+
+// Show the value that is used for an empty input
+$(function () {
+  Shiny.addCustomMessageHandler("placeholder", function (message) {
+    var input = document.getElementById(message.id);
+    if (input) input.placeholder = message.text;
+  });
+});

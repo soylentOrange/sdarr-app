@@ -11,7 +11,7 @@ test_that("errors do not affect other test records", {
   records <- read_records(c(example_file(), file.path(folder, c("broken.csv", "other.csv"))))
   evaluations <- evaluate_records(records, settings)
   expect_null(evaluations[[1]]$error)
-  expect_match(evaluations[[2]]$error, "Less than 10 lines")
+  expect_match(evaluations[[2]]$error, "Fewer than 10 lines")
   expect_match(evaluations[[3]]$error, "no column \"strain\"")
   expect_length(succeeded(evaluations), 1)
 
@@ -24,7 +24,7 @@ test_that("errors do not affect other test records", {
   expect_equal(slope$broken.csv, "")
 
   html <- html_report(evaluations)
-  expect_match(html, "Not evaluated: Less than 10 lines", fixed = TRUE)
+  expect_match(html, "Not evaluated: Fewer than 10 lines", fixed = TRUE)
   expect_match(html, "id=\"record-1\"", fixed = TRUE)
   expect_no_match(html, "id=\"record-2\"", fixed = TRUE)
 })
@@ -86,7 +86,7 @@ test_that("the kind of a unit is known", {
 
 test_that("strains in % with another unit are found", {
   expect_null(unit_hint(c(0, 0.2, NA), "mm/mm"))
-  expect_match(unit_hint(c(0, -20.7), "in/in"), "reaches 20.7, but its unit is in/in. The values may be given in % or as extension")
+  expect_match(unit_hint(c(0, -20.7), "in/in"), "reaches 20.7, but its unit is in/in. The values may be in % or an extension")
   expect_null(unit_hint(c(0, 20.7), "%"))
   expect_null(unit_hint(NULL, "in/in"))
   expect_null(unit_hint(c(0, 20.7), "mm"))
@@ -137,14 +137,14 @@ test_that("the yield point is found by both methods", {
   expect_match(html, "not part of ASTM E3076", fixed = TRUE)
   # range of the fit
   expect_match(html, "(0.8 to 1.25 times the offset strain)", fixed = TRUE)
-  expect_match(html, "see the <a href=\"https://[^\"]*\"[^>]*>vignette on the yield point</a> of sdarr")
+  expect_match(html, "The\\s+<a href=\"https://[^\"]*\"[^>]*>sdarr documentation</a> explains")
   single <- single_values(evaluation)
   expect_equal(single$value[single$section == "Yield Point"], c(evaluation$yield$fit, value, 0.002))
   combined <- combined_values(list(evaluation, without))
   expect_equal(combined[combined$parameter == "Yield point (offset method)", 5], exact_text(value))
   expect_match(as.character(overview_table(list(evaluation, evaluation))), "Yield point")
   expect_no_match(as.character(overview_table(list(without, without))), "Yield point")
-  expect_match(changed_settings(evaluation$settings), "Select the yield point there")
+  expect_match(changed_settings(evaluation), "Select the yield point there")
 })
 
 test_that("a missing yield point is reported", {
@@ -168,7 +168,7 @@ test_that("noise is reported for the yield point only", {
   record <- read_records(example_file())
   set.seed(50041180)
   record[[1]]$data$stress <- record[[1]]$data$stress + stats::rnorm(nrow(record[[1]]$data), sd = 3)
-  expect_match(evaluate(TRUE)$notes, "limit of the noise", all = FALSE)
+  expect_match(evaluate(TRUE)$notes, "noise exceeds the limit", all = FALSE)
   expect_length(evaluate(FALSE)$notes, 0)
 })
 
@@ -220,8 +220,8 @@ test_that("the yield point needs an offset for an extension", {
   expect_match(html_report(list(extension)), "(0.8 to 1.25 times the offset)", fixed = TRUE)
   expect_match(offset_text("mm"), "gauge length for a tensile test, or 0.002 times the center span")
   # the kind of test is not known
-  expect_equal(offset_label("%"), "Offset (plastic deformation in %)")
-  expect_equal(offset_label(""), "Offset (plastic deformation)")
+  expect_equal(offset_label("%"), "Offset (%)")
+  expect_equal(offset_label(""), "Offset")
   expect_match(yield_text(evaluate()), "Tensile test: .*Bending test: offset yield strength in bending")
 })
 
@@ -269,4 +269,53 @@ test_that("the plot of the yield point agrees with the results", {
   expect_equal(points$y, c(evaluation$yield$fit, evaluation$yield$intersection))
   expect_equal(stats::approx(line$x, line$y, points$x)$y, points$y)
   expect_equal(stats::approx(curve$x, curve$y, points$x[1])$y, points$y[1], tolerance = 1e-5)
+})
+
+test_that("a fit range outside of the linear region is reported next to the quality metrics", {
+  records <- rep(read_records(example_file()), 3)
+  records[[2]]$data <- seating_record()
+  records[[3]]$data <- hardening_record()
+  evaluations <- evaluate_records(records, settings)
+  label <- function(i) fit_range_warning(evaluations[[i]]$result)$label
+  text <- function(i) as.character(verdict(evaluations[[i]]))
+
+  expect_null(label(1))
+  expect_match(text(1), "verdict pass.*All quality metrics passed\\s*</div>")
+  expect_no_match(html_report(evaluations[1]), "class=\"verdict", fixed = TRUE)
+
+  # all of the metrics are passed, although the slope is too low
+  expect_equal(check_summary(evaluations[[2]])$failed, 0)
+  expect_lt(as.numeric(evaluations[[2]]$result$sdar$finalSlope), 45000)
+  expect_match(text(2), "verdict warn.*toe region. All quality metrics passed.")
+  expect_match(html_report(evaluations[2]), "verdict warn", fixed = TRUE)
+
+  expect_match(text(3), "verdict fail.*beyond the yield point. [1-9] of 9 quality checks")
+
+  expect_match(as.character(overview(evaluations[1:2])), "verdict warn.*for\\s+1 test record")
+  expect_match(as.character(overview_table(evaluations)), "class=\"warn\">Fit range probably affected")
+  expect_match(as.character(overview(evaluations[c(1, 1)])), "verdict pass")
+
+  single <- single_values(evaluations[[2]])
+  expect_equal(single$parameter[single$section == "Warning"], label(2))
+  expect_false("Warning" %in% single_values(evaluations[[1]])$section)
+  combined <- combined_values(evaluations)
+  expect_equal(unlist(combined[combined$parameter == "Warning", 5:7], use.names = FALSE), c("", label(2), label(3)))
+})
+
+test_that("the yield point is not reliable for a wrong slope", {
+  record <- read_records(example_file())
+  record[[1]]$data <- seating_record()
+  evaluation <- evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE)))[[1]]
+  expect_match(evaluation$notes, "not reliable because it depends on the slope")
+})
+
+test_that("a maximum before the yield point is explained", {
+  # upper yield strength, which is not reached again
+  strain <- seq(0, 0.2, length.out = 10000)
+  record <- read_records(example_file())
+  set.seed(1)
+  record[[1]]$data <- data.frame("strain" = strain,
+    "stress" = ifelse(strain <= 280 / 210000, 210000 * strain, 250) + stats::rnorm(10000, 0, 0.1))
+  evaluation <- evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE)))[[1]]
+  expect_match(evaluation$notes, "maximum is an upper yield strength")
 })

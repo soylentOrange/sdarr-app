@@ -1,5 +1,15 @@
-// Print the report, the browser offers to save it as PDF
+// Save the report as html file, or print it: the browser offers to save it as PDF
 $(function () {
+  Shiny.addCustomMessageHandler("save_report", function (report) {
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([report.html], { type: "text/html;charset=utf-8" }));
+    link.download = report.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
+  });
+
   Shiny.addCustomMessageHandler("print_report", function (report) {
     var former = document.getElementById("report-frame");
     if (former) former.remove();

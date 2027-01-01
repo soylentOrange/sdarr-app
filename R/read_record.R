@@ -7,7 +7,7 @@ read_text <- function(path) {
   if (length(bytes) == 0) stop("The file is empty.", call. = FALSE)
   starts_with <- function(...) identical(utils::head(bytes, ...length()), as.raw(c(...)))
   if (starts_with(0x50, 0x4b)) {
-    stop("This is an Excel or zip file. Save the test record as a csv or txt file first.",
+    stop("This is an Excel or zip file. Please save the test record as a csv or txt file first.",
       call. = FALSE
     )
   }
@@ -106,7 +106,7 @@ read_record <- function(path, separator = "auto", decimal = "auto", header = NUL
     sum(!is.na(numbers[[i]])) >= 2 && all(!is.na(numbers[[i]]) | !nzchar(fields[[i]]))
   }, logical(1))
   if (sum(is_data) < 10) {
-    stop("Less than 10 lines with at least two numbers were found. ",
+    stop("Fewer than 10 lines with at least two numbers were found. ",
       "Check the column separator and the decimal mark.",
       call. = FALSE
     )
@@ -114,9 +114,9 @@ read_record <- function(path, separator = "auto", decimal = "auto", header = NUL
 
   if (!is.null(header)) {
     header <- match(header, filled)
-    if (is.na(header)) stop("There are no names of columns in the given line.", call. = FALSE)
+    if (is.na(header)) stop("The given line does not contain column names.", call. = FALSE)
     is_data[seq_len(header)] <- FALSE
-    if (!any(is_data)) stop("There are no data below the given line.", call. = FALSE)
+    if (!any(is_data)) stop("There is no data below the given line.", call. = FALSE)
   }
 
   # the test record is the longest block of data

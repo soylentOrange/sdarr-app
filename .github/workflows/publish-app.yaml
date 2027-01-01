@@ -1,6 +1,7 @@
 # Build the app for web browsers, test it, and publish it with GitHub Pages.
 #
-# Pull requests are only tested. To publish, select "Run workflow" for the branch main.
+# Pull requests are only tested. To publish, select "Run workflow" for the branch main. The
+# web app is also attached to the release of the same version, if there is one for this commit.
 # The release of sdarr is set in R/about.R and needs WebAssembly files, which are added
 # to a release by the workflow "wasm-release" of sdarr.
 name: Publish app
@@ -19,12 +20,14 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.app.outputs.version }}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       # has to use the same version of webR as the WebAssembly files of sdarr
       SHINYLIVE_ASSETS_VERSION: "0.11.2"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Get the version of sdarr
         id: sdarr
@@ -56,10 +59,21 @@ jobs:
           mkdir _app
           cp -r app.R R inst/app/. _app/
           Rscript -e 'shinylive::export("_app", "site", template_params = list(title = "sdarr"))'
+          cp -r site site_newer
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+
+      - name: Make the app installable
+        id: app
+        run: |
+          version=$(sed -n 's/^Version: *//p' DESCRIPTION)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python tools/make_installable.py site "$version"
+          # only used to test the update
+          python tools/make_installable.py site_newer "$version.9000"
 
       - name: Test the site
         run: |
@@ -67,20 +81,68 @@ jobs:
           python -m http.server 8000 --directory site > /dev/null 2>&1 &
           python tools/test_site.py http://127.0.0.1:8000 test_results
 
+      - name: Test the installation
+        run: python tools/test_install.py site site_newer test_results
+
       - name: Save the test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test_results
           path: test_results
           if-no-files-found: ignore
           retention-days: 3
 
-      - uses: actions/upload-pages-artifact@v3
+      - name: Pack the web app
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: |
+          name="sdarr-app_${{ steps.app.outputs.version }}_web"
+          cp -r site "$name"
+          cp tools/web_archive.txt "$name/START.txt"
+          zip -q -r "$name.zip" "$name"
+
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: web_app
+          path: sdarr-app_*_web.zip
+          retention-days: 1
+
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:
           path: site
           retention-days: 1
+
+  archive:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - name: Attach the web app to the release
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::notice::There is no release $TAG, the web app is not archived."
+            exit 0
+          fi
+          commit=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          if [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::warning::$TAG is another commit, the web app is not archived."
+            exit 0
+          fi
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -q '_web\.zip$'; then
+            echo "::notice::$TAG already has an archive of the web app."
+            exit 0
+          fi
+          gh run download "$GITHUB_RUN_ID" --name web_app
+          gh release upload "$TAG" sdarr-app_*_web.zip
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -93,5 +155,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment

@@ -17,7 +17,7 @@ test_that("the line with the names can be given", {
   expect_equal(units(record), c("Time" = "s", "Strain" = "mm/mm", "Load" = "N"))
   record <- read_lines("a,b,c", "Time,Strain,Load", rows(), header = 2)
   expect_named(record$data, c("Time", "Strain", "Load"))
-  expect_error(read_lines("Machine", "", "Time,Strain,Load", rows(), header = 2), "no names")
+  expect_error(read_lines("Machine", "", "Time,Strain,Load", rows(), header = 2), "column names")
   expect_error(read_lines("Machine", "Time,Strain,Load", rows(), header = 1), "each of the 3")
 })
 

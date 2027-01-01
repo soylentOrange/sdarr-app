@@ -1,0 +1,35 @@
+name: Bug report
+description: Report an error or an unexpected result
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Please do not upload confidential test data or reference data of ASTM, which is protected by copyright. This also applies to html reports, as they can contain the complete test record.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+      description: Please mention the type of test, e.g. tensile or bending test, if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The settings you used and what you clicked. The first lines of the file help if it cannot be read.
+    validations:
+      required: true
+  - type: textarea
+    id: messages
+    attributes:
+      label: Messages and remarks
+      description: Error messages, warnings, and the remarks of the report, if there are any.
+      render: text
+  - type: textarea
+    id: version
+    attributes:
+      label: Versions
+      description: The versions at the bottom of the app (sdarr-app, sdarr, and R), your browser, and your operating system.
+    validations:
+      required: true

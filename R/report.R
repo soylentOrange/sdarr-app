@@ -94,13 +94,13 @@ yield_introduction <- function(evaluation) {
   # an extension or a displacement is no strain
   strain <- unit_kind(evaluation$settings$x_unit) %in% c("none", "ratio", "percent", "micro")
   htmltools::tags$p(
-    "This evaluation is an addition and not part of ASTM E3076. The Ramberg-Osgood fit uses all",
+    "This evaluation is not part of ASTM E3076. The Ramberg-Osgood fit uses all points around the",
     paste0(
-      "points around the yield point (", paste(fit_interval(), collapse = " to "),
-      " times the offset", if (strain) " strain", "), so that it is less sensitive to noise, see the "
+      "yield point (", paste(fit_interval(), collapse = " to "), " times the offset",
+      if (strain) " strain", "), which makes it less sensitive to noise. The "
     ),
-    external_link(app_info$yield_url, "vignette on the yield point"),
-    " of sdarr. The offset method is given for comparison."
+    external_link(app_info$yield_url, "sdarr documentation"),
+    " explains the method. The offset method is given for comparison."
   )
 }
 
@@ -154,7 +154,8 @@ record_csv <- function(evaluation) {
 
 #' Settings to be changed in the app to get the same results, NULL for the defaults
 #' @noRd
-changed_settings <- function(settings) {
+changed_settings <- function(evaluation) {
+  settings <- evaluation$settings
   offset <- settings$offset
   changed <- c(
     if (settings$edition != default_edition) paste("the edition of", settings$edition),
@@ -162,9 +163,12 @@ changed_settings <- function(settings) {
       paste0("the yield point", if (!isTRUE(offset == default_offset(settings$x_unit))) {
         paste(" with an offset of", format(offset, digits = 15))
       })
-    }
+    },
+    option_values(evaluation)$name
   )
-  if (length(changed) > 0) paste0(" Select ", paste(changed, collapse = " and "), " there.")
+  count <- length(changed)
+  if (count > 2) changed <- c(paste0(changed[-count], ",", collapse = " "), changed[count])
+  if (count > 0) paste0(" Select ", paste(changed, collapse = " and "), " there.")
 }
 
 #' Section with the test record for download
@@ -180,7 +184,7 @@ data_section <- function(evaluation, file_name, heading = htmltools::tags$h2) {
         "Save the test record (csv)", .noWS = "outside"
       ),
       " and open it in the ", external_link(app_info$url, "sdarr web app"),
-      paste0(".", changed_settings(evaluation$settings))
+      paste0(".", changed_settings(evaluation))
     )
   )
 }
@@ -224,6 +228,37 @@ check_summary <- function(evaluation) {
   list("failed" = failed, "count" = count, "text" = text)
 }
 
+#' Result of the quality checks and the warning on the fit range, used by the app and the report
+#'
+#' @param advice mention the input of the app that may help
+#' @noRd
+verdict <- function(evaluation, advice = FALSE) {
+  checks <- check_summary(evaluation)
+  warning <- fit_range_warning(evaluation$result)
+  metrics <- if (checks$failed == 0) {
+    "All quality metrics passed"
+  } else {
+    sub("^([0-9]+ of [0-9]+)", "\\1 quality checks", checks$text)
+  }
+  htmltools::tags$div(
+    class = paste("verdict", if (checks$failed > 0) "fail" else if (is.null(warning)) "pass" else "warn"),
+    role = "status",
+    if (is.null(warning)) metrics else paste0(warning$label, ". ", metrics, "."),
+    if (!is.null(warning)) htmltools::tags$p(
+      warning$text,
+      if (advice) paste0(
+        "If the fit range is wrong, ",
+        if (is.null(evaluation$result$settings[[c("lower" = "y.min", "upper" = "y.max")[[warning$limit]]]])) {
+          paste(if (warning$limit == "lower") "set a" else "set an", warning$limit, "limit")
+        } else {
+          paste("change the", warning$limit, "limit")
+        },
+        " for y under \"Search for the fit range\"."
+      )
+    )
+  )
+}
+
 #' Names of the columns used, "" for test records with an error
 #' @noRd
 columns_text <- function(evaluation) {
@@ -260,6 +295,7 @@ overview_table <- function(evaluations, link = function(i, name) name) {
     table <- sdarr::sdar_report(evaluation$result)$table
     slope <- table[table$parameter == "Final slope", ]
     checks <- check_summary(evaluation)
+    warning <- fit_range_warning(evaluation$result)
     tags$tr(
       tags$td(link(i, evaluation$name)), if (differ) tags$td(columns[i]),
       tags$td(class = "number", value_text(slope)),
@@ -267,7 +303,10 @@ overview_table <- function(evaluations, link = function(i, name) name) {
         values <- yield_values(evaluation)
         tags$td(class = "number", if (is.null(values)) "none" else value_text(values[1, ]))
       },
-      tags$td(class = if (checks$failed == 0) "pass" else "fail", checks$text)
+      tags$td(
+        class = if (checks$failed > 0) "fail" else if (is.null(warning)) "pass" else "warn",
+        checks$text, if (!is.null(warning)) tags$div(class = "warn", warning$label)
+      )
     )
   })
   tags$table(
@@ -301,12 +340,13 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
 
   htmltools::tagList(
     heading("Slope Determination in the Linear Region of a Test Record"),
-    tags$p(paste("Report according to", standard(report$edition))),
+    tags$p(procedure_text(list(evaluation))),
     tags$table(
       class = "head",
       line("Specimen", evaluation$specimen), line("Lab", lab), line("Date", report$date),
       line("Test record", evaluation$name), line("Columns", columns_text(evaluation))
     ),
+    if (!is.null(fit_range_warning(result))) verdict(evaluation),
     subheading("Slope determination results"),
     report_table(report, "results"),
     subheading("Quality metrics"),
@@ -376,7 +416,7 @@ html_report <- function(evaluations, lab = "", include_data = FALSE,
     c(
       list(
         tags$h1("Slope Determination in the Linear Region of Test Records"),
-        tags$p(paste("Report according to", standard(valid[[1]]$settings$edition))),
+        tags$p(procedure_text(valid)),
         overview_table(evaluations, link = function(i, name) {
           tags$a(href = paste0("#record-", i), name)
         })

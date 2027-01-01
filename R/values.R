@@ -7,6 +7,15 @@ single_values <- function(evaluation) {
   values <- as.data.frame(report)
   yield <- yield_values(evaluation)
   if (!is.null(yield)) values <- rbind(values, yield[names(values)])
+  options <- option_values(evaluation)
+  if (!is.null(options)) values <- rbind(values, options[names(values)])
+  warning <- fit_range_warning(evaluation$result)
+  if (!is.null(warning)) {
+    values <- rbind(values, data.frame(
+      "section" = "Warning", "parameter" = warning$label, "value" = NA, "unit" = "",
+      "limit" = "", "check" = NA
+    )[names(values)])
+  }
   cbind(
     "specimen" = evaluation$specimen, "record" = evaluation$name, "edition" = report$edition,
     "sdarr" = as.character(utils::packageVersion("sdarr")), values
@@ -27,7 +36,10 @@ combined_values <- function(evaluations) {
     values <- as.data.frame(sdarr::sdar_report(evaluation$result))
     yield <- yield_values(evaluation)
     if (!is.null(yield)) values <- rbind(values, yield[names(values)])
+    options <- option_values(evaluation)
+    if (!is.null(options)) values <- rbind(values, options[names(values)])
     checks <- values[!is.na(values$check), ]
+    warning <- fit_range_warning(evaluation$result)
     rbind(
       general("Edition", settings$edition),
       general("Version of sdarr", as.character(utils::packageVersion("sdarr"))),
@@ -36,7 +48,12 @@ combined_values <- function(evaluations) {
       cbind(values[c("section", "parameter", "unit", "limit")], "text" = exact_text(values$value)),
       data.frame("section" = "Checks", "parameter" = c(checks$parameter, "All quality metrics"),
         "unit" = "", "limit" = "", "text" = c(checks$check, all(checks$check))
-      )
+      ),
+      if (!is.null(warning)) {
+        data.frame("section" = "Checks", "parameter" = "Warning", "unit" = "", "limit" = "",
+          "text" = warning$label
+        )
+      }
     )
   })
 

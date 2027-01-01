@@ -16,6 +16,9 @@ table.values .section th { padding-top: .9rem; break-after: avoid; }
 td.check { white-space: nowrap; }
 .pass { color: #1f6b3a; }
 .fail { color: #a8201a; font-weight: 700; }
+.warn { color: #8a4b00; font-weight: 700; }
+.verdict { border-left: 4px solid; padding: .3rem .8rem; margin: 1rem 0; }
+.verdict p { margin: .2rem 0 0; font-weight: 400; }
 .plots div { display: flex; gap: 1rem; margin-bottom: .6rem; }
 .plots div img { flex: 1; width: 48%; min-width: 0; }
 .yield { display: flex; gap: 1.25rem; align-items: flex-start; }

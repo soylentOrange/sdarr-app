@@ -10,18 +10,11 @@ reference_links <- list(
 result_view <- function(evaluation, back = NULL) {
   result <- evaluation$result
   report <- sdarr::sdar_report(result)
-  checks <- check_summary(evaluation)
   tagList(
     back,
     if (!is.null(back)) h2(evaluation$name),
-    div(
-      class = paste("verdict", if (checks$failed == 0) "pass" else "fail"), role = "status",
-      if (checks$failed == 0) {
-        "All quality metrics passed"
-      } else {
-        sub("^([0-9]+ of [0-9]+)", "\\1 quality checks", checks$text)
-      }
-    ),
+    verdict(evaluation, advice = TRUE),
+    option_notice(evaluation),
     layout_columns(
       col_widths = breakpoints(sm = 12, xl = c(7, 5)),
       div(
@@ -69,16 +62,35 @@ overview <- function(evaluations) {
   valid <- succeeded(evaluations)
   passed <- sum(vapply(valid, function(evaluation) check_summary(evaluation)$failed == 0, NA))
   all_passed <- passed == length(evaluations)
+  modified <- vapply(valid, is_modified, NA)
+  warned <- sum(vapply(valid, function(evaluation) {
+    !is.null(fit_range_warning(evaluation$result))
+  }, NA))
   tagList(
     div(
-      class = paste("verdict", if (all_passed) "pass" else "fail"), role = "status",
+      class = paste("verdict", if (!all_passed) "fail" else if (warned > 0) "warn" else "pass"),
+      role = "status",
       if (all_passed) {
         paste("All quality metrics passed for all", passed, "test records")
       } else {
         paste("All quality metrics passed for", passed, "of", length(evaluations), "test records")
+      },
+      if (warned > 0) {
+        tags$p(
+          "The fit range is probably outside the linear region for",
+          if (warned == 1) "1 test record." else paste(warned, "test records."),
+          "Quality metrics can still pass in this case."
+        )
       }
     ),
-    p("Select a test record for its plots and quality metrics."),
+    if (any(modified)) {
+      div(class = "message hint", paste0(
+        "The fit range was searched with a modified procedure, not according to ",
+        standard(valid[[1]]$settings$edition),
+        if (!all(modified)) paste0(", for ", sum(modified), " of ", length(modified), " test records"), "."
+      ))
+    },
+    p("Select a test record to see its plots and quality metrics."),
     overview_table(evaluations, link = function(i, name) {
       tags$button(
         type = "button", class = "btn btn-link record-link",
@@ -104,7 +116,9 @@ save_section <- function(count) {
     ),
     div(
       class = "downloads",
-      download_button("report", "Save report (html)"),
+      actionButton("report", "Save report (html)",
+        icon = icon("download"), class = "btn-outline-primary"
+      ),
       actionButton("print", "Print or save as PDF", class = "btn-outline-primary"),
       download_button("values", "Save values (csv)")
     )
@@ -121,13 +135,25 @@ group_inputs <- function(records, id) {
   guess <- guess_columns(names)
   files <- vapply(records, `[[`, "", "name")
   if (length(files) > 4) files <- c(files[1:3], paste(length(files) - 3, "more"))
+  x_unit <- unit_of(data, guess[1])
+  y_unit <- unit_of(data, guess[2])
   tags$fieldset(
     class = "group",
     tags$legend(paste(files, collapse = ", ")),
     selectInput(id("x"), "x column", choices = names, selected = guess[1]),
-    textInput(id("x_unit"), "Unit of x", unit_of(data, guess[1])),
+    textInput(id("x_unit"), "Unit of x", x_unit),
     selectInput(id("y"), "y column", choices = names, selected = guess[2]),
-    textInput(id("y_unit"), "Unit of y", unit_of(data, guess[2]))
+    textInput(id("y_unit"), "Unit of y", y_unit),
+    conditionalPanel(
+      "input.yield",
+      numericInput(id("offset"), offset_label(x_unit),
+        value = default_offset(x_unit), min = 0, step = 0.001
+      )
+    ),
+    tags$details(
+      tags$summary("Search for the fit range (beyond the standard)"),
+      input_pair(limit_input(id("lower_limit"), "Lower", y_unit), limit_input(id("upper_limit"), "Upper", y_unit))
+    )
   )
 }
 
@@ -186,6 +212,8 @@ app_server <- function(input, output, session) {
   files <- reactiveVal(NULL)
   records <- reactiveVal(list())
   problem <- reactiveVal(NULL)
+  # problem with an input, until it is changed
+  wrong_setting <- reactiveVal(NULL)
   evaluations <- reactiveVal(NULL)
   # number of the test record shown, NULL for the overview
   shown <- reactiveVal(NULL)
@@ -201,6 +229,8 @@ app_server <- function(input, output, session) {
   })
   # number of files read, used for the ids of inputs to start with new values
   loaded <- reactiveVal(0)
+  # unit of y the limits were entered for
+  limits_unit <- reactiveVal("")
 
   readable <- reactive(succeeded(records()))
   observeEvent(list(files(), input$separator, input$decimal), {
@@ -212,7 +242,7 @@ app_server <- function(input, output, session) {
     records(read_records(files()$path, files()$name, input$separator, input$decimal))
     if (length(records()) == 1) problem(records()[[1]]$error)
     if (length(readable()) == 0) {
-      if (length(records()) > 1) problem("None of the files can be read.")
+      if (length(records()) > 1) problem("None of the files could be read.")
       return()
     }
 
@@ -227,6 +257,12 @@ app_server <- function(input, output, session) {
         tools::file_path_sans_ext(first$name)
       }
     )
+    # limits are kept for the next files, unless y has another meaning
+    y_unit <- unit_of(first$data, columns[2])
+    if (y_unit != limits_unit()) {
+      limits_unit(y_unit)
+      for (id in c("lower_limit", "upper_limit")) updateNumericInput(session, id, value = NA)
+    }
   })
 
   output$has_record <- reactive(length(records()) > 0)
@@ -256,6 +292,27 @@ app_server <- function(input, output, session) {
     req(length(readable()) > 0, input$y)
     updateTextInput(session, "y_unit", value = first_unit(input$y))
   })
+  observeEvent(input$y_unit, {
+    updateNumericInput(session, "lower_limit", label = limit_label("Lower", trimws(input$y_unit)))
+    updateNumericInput(session, "upper_limit", label = limit_label("Upper", trimws(input$y_unit)))
+  })
+  # test records the limits of the sidebar apply to
+  output$limits_scope <- renderText({
+    units <- unlist(lapply(columns(), `[[`, "y_unit"))
+    if (length(units) < 2) return("")
+    unit <- trimws(input$y_unit)
+    if (all(units == unit)) {
+      "The limits are used for all test records."
+    } else {
+      paste0("The limits are used for all test records with y in ", if (nzchar(unit)) unit else "the same unit", ".")
+    }
+  })
+  # options in use are visible when the section is closed
+  output$options_used <- renderText({
+    used <- isTRUE(input$smooth) || isTRUE(input$downsample) ||
+      isTRUE(is.finite(input$lower_limit)) || isTRUE(is.finite(input$upper_limit))
+    if (used) "(in use)" else ""
+  })
 
   # ---- test records with other columns or units -----------------------------------------
   groups <- reactive(group_records(records()))
@@ -268,9 +325,9 @@ app_server <- function(input, output, session) {
       class = "groups",
       h2("Other columns or units"),
       p(
-        "The columns in the sidebar are used for",
-        if (length(first) == 1) first else paste(first[1], "and", length(first) - 1, "more"),
-        "only. Check the columns of the other test records:"
+        "The columns in the sidebar only apply to",
+        paste0(if (length(first) == 1) first else paste(first[1], "and", length(first) - 1, "more"), "."),
+        "Check the columns of the other test records. Values in gray are taken from the sidebar."
       ),
       lapply(others, function(group) {
         group_inputs(records()[which(groups() == group)], group_id(group))
@@ -290,6 +347,42 @@ app_server <- function(input, output, session) {
         if (isTRUE(column %in% names(data))) {
           updateTextInput(session, id(paste0(axis, "_unit")), value = unit_of(data, column))
         }
+      }
+    }
+  })
+
+  # labels and the default of the offset depend on the units
+  observeEvent(list(lapply_groups(c("x_unit", "y_unit")), input$x_unit), {
+    for (group in setdiff(unique(groups()), c(1, NA))) {
+      id <- group_id(group)
+      x_unit <- input[[id("x_unit")]]
+      y_unit <- input[[id("y_unit")]]
+      if (is.null(x_unit) || is.null(y_unit)) next
+      updateNumericInput(session, id("offset"), label = offset_label(trimws(x_unit)))
+      # the value of the sidebar is used for the same unit
+      same <- trimws(x_unit) == trimws(input$x_unit)
+      default <- if (same) NA_real_ else default_offset(trimws(x_unit))
+      offset <- input[[id("offset")]]
+      if (isTRUE(offset %in% default_offsets) && !identical(as.numeric(offset), default)) {
+        updateNumericInput(session, id("offset"), value = default)
+      }
+      updateNumericInput(session, id("lower_limit"), label = limit_label("Lower", trimws(y_unit)))
+      updateNumericInput(session, id("upper_limit"), label = limit_label("Upper", trimws(y_unit)))
+    }
+  })
+
+  # values of the sidebar are shown in the empty fields of groups with the same unit
+  observe({
+    for (group in setdiff(unique(groups()), c(1, NA))) {
+      id <- group_id(group)
+      for (name in c("offset", "lower_limit", "upper_limit")) {
+        unit <- if (name == "offset") "x_unit" else "y_unit"
+        own <- input[[id(unit)]]
+        if (is.null(own)) next
+        value <- shared_value(NULL, trimws(own), input[[name]], trimws(input[[unit]]))
+        session$sendCustomMessage("placeholder", list(
+          "id" = id(name), "text" = if (is.na(value)) "" else exact_text(value)
+        ))
       }
     }
   })
@@ -317,6 +410,59 @@ app_server <- function(input, output, session) {
     })
   })
 
+  # offset and limits of each group, in its units
+  group_options <- reactive({
+    lapply(seq_along(records()), function(i) {
+      group <- groups()[i]
+      if (is.na(group)) return(NULL)
+      id <- if (group == 1) identity else group_id(group)
+      used <- columns()[[i]]
+      value <- function(name, unit) {
+        shared_value(input[[id(name)]], used[[unit]], input[[name]], trimws(input[[unit]]))
+      }
+      offset <- value("offset", "x_unit")
+      # the inputs of a group are not available until they are shown
+      if (is.null(input[[id("offset")]]) && is.na(offset)) offset <- default_offset(used$x_unit)
+      list(
+        "offset" = offset, "lower_limit" = value("lower_limit", "y_unit"),
+        "upper_limit" = value("upper_limit", "y_unit")
+      )
+    })
+  })
+
+  # ---- many points ----------------------------------------------------------------------
+  # the search range is determined once for the selected columns
+  search_points <- reactive({
+    lapply(seq_along(records()), function(i) {
+      used <- columns()[[i]]
+      if (!is.null(used)) many_search_points(records()[[i]]$data, used$x, used$y)
+    })
+  })
+  output$many_points <- renderUI({
+    if (isTRUE(input$downsample) || !is.null(evaluations()) || length(readable()) == 0) return(NULL)
+    points <- unlist(lapply(search_points(), function(x) if (is.null(x)) NA else x))
+    if (all(is.na(points))) return(NULL)
+    largest <- which.max(points)
+    count <- sum(!is.na(points))
+    div(
+      class = "message hint", role = "status",
+      paste0(
+        records()[[largest]]$name, " has about ", format(signif(points[largest], 2), big.mark = ",",
+          scientific = FALSE), " points in the search range",
+        if (count > 1) paste0(", and ", count - 1, " more test record", if (count > 2) "s have" else " has",
+          " a large number as well"), "."
+      ),
+      "The standard requires that every possible fit range is evaluated, which takes long for this",
+      "number of points. Downsampling is much faster, but it is not part of ASTM E3076.",
+      tags$button(
+        type = "button", class = "btn btn-sm btn-outline-primary",
+        onclick = "Shiny.setInputValue('use_downsampling', true, {priority: 'event'})",
+        "Use downsampling"
+      )
+    )
+  })
+  observeEvent(input$use_downsampling, updateCheckboxInput(session, "downsample", value = TRUE))
+
   # ---- values that are too large for a strain -------------------------------------------
   output$hints <- renderUI({
     found <- unique(groups()[!is.na(groups())])
@@ -334,7 +480,7 @@ app_server <- function(input, output, session) {
       div(
         class = "message hint", role = "status",
         if (several) strong(paste0(records()[[members[1]]]$name, if (length(members) > 1) " and others", ": ")),
-        hint, "The value of the slope is not affected, but its unit is, and the offset of the",
+        hint, "This does not change the value of the slope, but its unit and the offset of the",
         "yield point.",
         lapply(c("%", "mm"), function(unit) {
           tags$button(
@@ -357,45 +503,52 @@ app_server <- function(input, output, session) {
   # ---- evaluate -------------------------------------------------------------------------
   # results are only shown for the current settings
   observeEvent(
-    list(columns(), input$edition, input$yield, input$offset),
-    evaluations(NULL)
+    list(columns(), group_options(), input$edition, input$yield, input$smooth, input$downsample),
+    {
+      evaluations(NULL)
+      wrong_setting(NULL)
+    }
   )
   observeEvent(input$evaluate, {
     problem(NULL)
+    wrong_setting(NULL)
     evaluations(NULL)
     shown(NULL)
     if (length(readable()) == 0) {
       problem("There is no test record to evaluate.")
       return()
     }
-    x_unit <- trimws(input$x_unit)
-    if (isTRUE(input$yield) && !isTRUE(input$offset > 0)) {
-      problem(if (is.na(default_offset(x_unit)) && is.na(input$offset)) {
-        paste("Enter an offset for the yield point:", offset_text(x_unit))
-      } else {
-        "Enter an offset above 0 for the yield point."
-      })
-      return()
-    }
     count <- length(records())
     yield <- isTRUE(input$yield)
-    # the offset is given in the unit of the first test record, others may use %
-    first_default <- default_offset(x_unit)
-    settings <- lapply(columns(), function(used) {
-      if (is.null(used) || !yield) return(used)
-      default <- default_offset(used$x_unit)
-      offset <- if (used$x_unit == x_unit) {
-        input$offset
-      } else if (is.na(first_default) || is.na(default)) {
-        # can not be converted, e.g. from an extension to a strain
-        default
-      } else {
-        input$offset * default / first_default
+    used <- group_options()
+    # the first test record of each group
+    first <- match(unique(groups()[!is.na(groups())]), groups())
+    name <- function(i) if (length(first) > 1) paste0(" (", records()[[i]]$name, ")") else ""
+    for (i in first) {
+      limits <- used[[i]]
+      if (yield && !isTRUE(limits$offset > 0)) {
+        x_unit <- columns()[[i]]$x_unit
+        wrong_setting(if (is.na(default_offset(x_unit)) && is.na(limits$offset)) {
+          paste0("Enter an offset for the yield point", name(i), ": ", offset_text(x_unit))
+        } else {
+          paste0("Enter an offset above 0 for the yield point", name(i), ".")
+        })
+        return()
       }
-      c(used, list("offset" = offset))
+      if (isTRUE(limits$lower_limit >= limits$upper_limit)) {
+        wrong_setting(paste0("The lower limit of y has to be below the upper limit", name(i), "."))
+        return()
+      }
+    }
+    settings <- lapply(seq_along(records()), function(i) {
+      if (is.null(used[[i]])) return(NULL)
+      c(columns()[[i]], used[[i]][c("lower_limit", "upper_limit", if (yield) "offset")])
     })
     result <- withProgress(message = "Evaluating", value = 0, {
-      common <- list("edition" = input$edition, "add_yield" = yield)
+      common <- list(
+        "edition" = input$edition, "add_yield" = yield,
+        "smooth" = isTRUE(input$smooth), "downsample" = isTRUE(input$downsample)
+      )
       evaluate_records(records(), common, settings,
         progress = function(i) setProgress((i - 0.5) / count, detail = records()[[i]]$name)
       )
@@ -404,7 +557,7 @@ app_server <- function(input, output, session) {
       problem(if (count == 1) {
         result[[1]]$error
       } else {
-        paste("None of the test records can be evaluated.", result[[1]]$name, "-", result[[1]]$error)
+        paste("None of the test records could be evaluated.", result[[1]]$name, "-", result[[1]]$error)
       })
       return()
     }
@@ -428,16 +581,17 @@ app_server <- function(input, output, session) {
 
   # ---- show the results -----------------------------------------------------------------
   output$main <- renderUI({
-    message <- if (!is.null(problem())) div(class = "message fail", role = "alert", problem())
+    text <- c(problem(), wrong_setting())
+    message <- if (length(text) > 0) div(class = "message fail", role = "alert", text)
     if (length(records()) == 0) {
       return(div(
         class = "start",
-        h2("Choose test records to begin"),
+        h2("Open your test records"),
         p(
-          "The files need one column for x (strain or displacement) and one for y",
+          "Each file needs a column for x (strain or displacement) and a column for y",
           "(stress or force). Column names, units, separator and decimal mark are detected."
         ),
-        p("Several files are evaluated with the same settings."),
+        p("If you open several files, they are evaluated with the same settings."),
         message,
         actionButton("example", "Try the example record", class = "btn-outline-primary")
       ))
@@ -538,14 +692,13 @@ app_server <- function(input, output, session) {
       }))
     })
   }
-  output$report <- downloadHandler(
-    filename = function() file_name(".html"),
-    content = function(file) {
-      make_report(isTRUE(input$include_data), function(html) {
-        writeLines(html, file, useBytes = TRUE)
-      })
-    }
-  )
+  # the published app can not wait for a report in downloadHandler(), so the browser saves it
+  observeEvent(input$report, {
+    name <- file_name(".html")
+    make_report(isTRUE(input$include_data), function(html) {
+      session$sendCustomMessage("save_report", list("html" = html, "name" = name))
+    })
+  })
   output$values <- downloadHandler(
     filename = function() file_name(".csv"),
     content = function(file) write_values(selected(), file)
@@ -580,9 +733,9 @@ app_server <- function(input, output, session) {
         open = if (!passed) NA,
         tags$summary("Show all values"),
         p(
-          nrow(comparison), "values are compared. Their selection differs between both test records:",
-          "pySDAR gives the percentages of the edition of 2018, but neither the digital resolution",
-          "of the edition of 2025 nor the number of points in the search range."
+          nrow(comparison), "values are compared. The two test records use different values:",
+          "pySDAR gives the percentages of the 2018 edition, but not the digital resolution of the",
+          "2025 edition or the number of points in the search range."
         ),
         tags$table(
           class = "values",
@@ -615,7 +768,7 @@ app_server <- function(input, output, session) {
       footer = modalButton("Close"),
       p(
         paste0(software_text(), ", ", R.version$platform, "."),
-        "Values agree when their relative deviation is 1e-6 or less."
+        "Values agree if their relative deviation is 1e-6 or less."
       ),
       version_notice(),
       h2("Built-in test record"),
