@@ -7,6 +7,8 @@ single_values <- function(evaluation) {
   values <- as.data.frame(report)
   yield <- yield_values(evaluation)
   if (!is.null(yield)) values <- rbind(values, yield[names(values)])
+  options <- option_values(evaluation)
+  if (!is.null(options)) values <- rbind(values, options[names(values)])
   warning <- fit_range_warning(evaluation$result)
   if (!is.null(warning)) {
     values <- rbind(values, data.frame(
@@ -34,6 +36,8 @@ combined_values <- function(evaluations) {
     values <- as.data.frame(sdarr::sdar_report(evaluation$result))
     yield <- yield_values(evaluation)
     if (!is.null(yield)) values <- rbind(values, yield[names(values)])
+    options <- option_values(evaluation)
+    if (!is.null(options)) values <- rbind(values, options[names(values)])
     checks <- values[!is.na(values$check), ]
     warning <- fit_range_warning(evaluation$result)
     rbind(

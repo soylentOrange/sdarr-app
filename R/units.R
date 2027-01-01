@@ -42,7 +42,7 @@ length_offset <- paste(
 #' Label of the input for the offset
 #' @noRd
 offset_label <- function(x_unit) {
-  paste0("Offset (plastic deformation", if (nzchar(x_unit)) paste(" in", x_unit), ")")
+  paste0("Offset", if (nzchar(x_unit)) paste0(" (", x_unit, ")"))
 }
 
 #' Text in case of a missing plastic deformation at the yield point

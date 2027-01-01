@@ -144,7 +144,7 @@ test_that("the yield point is found by both methods", {
   expect_equal(combined[combined$parameter == "Yield point (offset method)", 5], exact_text(value))
   expect_match(as.character(overview_table(list(evaluation, evaluation))), "Yield point")
   expect_no_match(as.character(overview_table(list(without, without))), "Yield point")
-  expect_match(changed_settings(evaluation$settings), "Select the yield point there")
+  expect_match(changed_settings(evaluation), "Select the yield point there")
 })
 
 test_that("a missing yield point is reported", {
@@ -220,8 +220,8 @@ test_that("the yield point needs an offset for an extension", {
   expect_match(html_report(list(extension)), "(0.8 to 1.25 times the offset)", fixed = TRUE)
   expect_match(offset_text("mm"), "gauge length for a tensile test, or 0.002 times the center span")
   # the kind of test is not known
-  expect_equal(offset_label("%"), "Offset (plastic deformation in %)")
-  expect_equal(offset_label(""), "Offset (plastic deformation)")
+  expect_equal(offset_label("%"), "Offset (%)")
+  expect_equal(offset_label(""), "Offset")
   expect_match(yield_text(evaluate()), "Tensile test: .*Bending test: offset yield strength in bending")
 })
 

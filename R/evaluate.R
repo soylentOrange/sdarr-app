@@ -7,16 +7,18 @@ default_edition <- "2025"
 #' Evaluate a test record
 #'
 #' @param offset plastic deformation at the yield point, NULL to skip the yield point
+#' @param options options beyond the standard, see [search_arguments()]
 #'
 #' @returns list with result (of [sdarr::sdar()]), yield (see [find_yield()]), and notes on
 #'   the yield point
 #' @noRd
-evaluate_record <- function(data, x, y, edition = "2025", offset = NULL) {
+evaluate_record <- function(data, x, y, edition = "2025", offset = NULL, options = list()) {
   x <- as.name(x)
   y <- as.name(y)
   # quality metrics are part of the result, warnings are not needed
-  result <- suppressWarnings(do.call(sdarr::sdar, list(
-    data, x, y, verbose = FALSE, plot = FALSE, edition = edition
+  search <- if (isTRUE(options$downsample)) sdarr::sdar_downsample else sdarr::sdar
+  result <- suppressWarnings(do.call(search, c(
+    list(data, x, y, verbose = FALSE, plot = FALSE, edition = edition), search_arguments(options)
   )))
   yield <- if (!is.null(offset)) find_yield(data, x, y, offset, result)
   list("result" = result, "yield" = yield, "notes" = yield_notes(result, yield))
@@ -26,8 +28,8 @@ evaluate_record <- function(data, x, y, edition = "2025", offset = NULL) {
 #'
 #' The quality metrics may pass nevertheless, e.g. for a toe region with a constant slope.
 #'
-#' @returns list with a short text (`label`), used next to the quality metrics, and an
-#'   explanation (`text`), NULL when there is no warning
+#' @returns list with a short text (`label`), used next to the quality metrics, an
+#'   explanation (`text`), and the `limit` of y that may help. NULL when there is no warning
 #' @noRd
 fit_range_warning <- function(result) {
   if (isTRUE(result$settings$beyond_yield)) {
@@ -36,12 +38,14 @@ fit_range_warning <- function(result) {
       "text" = paste(
         "The fitted line is far above the start of the test record, so the slope is probably far too",
         "low. Check the plot of the final fit."
-      )
+      ),
+      "limit" = "upper"
     )
   } else if (isTRUE(result$settings$toe)) {
     list(
       "label" = "Fit range probably affected by a toe region",
-      "text" = "Slope increases after the start of the fit range. Check the plot of the final fit."
+      "text" = "Slope increases after the start of the fit range. Check the plot of the final fit.",
+      "limit" = "lower"
     )
   }
 }
@@ -163,7 +167,7 @@ used_record <- function(result) {
 #' @param settings list with `edition` and `add_yield` (TRUE for the yield point).
 #'   Optional: `offset` (default: depends on the unit, no yield point without a default), the
 #'   names of the columns `x` and `y` (default: detect), and `x_unit` and `y_unit` (default:
-#'   as given in the files)
+#'   as given in the files), and the options beyond the standard, see [search_arguments()]
 #' @param columns optional list with settings for each of the test records, e.g. when the
 #'   names of the columns differ
 #' @param progress function, called with the number of each test record
@@ -177,7 +181,7 @@ evaluate_records <- function(records, settings, columns = NULL, progress = funct
     record <- records[[i]]
     evaluation <- if (is.null(record$error)) {
       tryCatch(evaluate_with_settings(record$data, c(columns[[i]], settings)),
-        error = function(e) list("error" = trimws(conditionMessage(e)))
+        error = function(e) list("error" = error_text(e))
       )
     } else {
       record["error"]
@@ -186,10 +190,20 @@ evaluate_records <- function(records, settings, columns = NULL, progress = funct
   })
 }
 
+#' Message of an error, with the names used by the app
+#' @noRd
+error_text <- function(e) {
+  text <- gsub("y.min", "the lower limit of y", trimws(conditionMessage(e)), fixed = TRUE)
+  text <- gsub("y.max", "the upper limit of y", text, fixed = TRUE)
+  text <- sub("limits given by the lower limit of y and the upper limit of y", "limits of y", text, fixed = TRUE)
+  paste0(toupper(substr(text, 1, 1)), substring(text, 2))
+}
+
 evaluate_with_settings <- function(data, settings) {
   guess <- guess_columns(names(data))
-  if (is.null(settings$x)) settings$x <- guess[1]
-  if (is.null(settings$y)) settings$y <- guess[2]
+  # `$` would also find the units
+  if (is.null(settings[["x"]])) settings[["x"]] <- guess[1]
+  if (is.null(settings[["y"]])) settings[["y"]] <- guess[2]
   if (settings$x == settings$y) stop("Select different columns for x and y.", call. = FALSE)
   for (axis in c("x", "y")) {
     column <- settings[[axis]]
@@ -208,7 +222,9 @@ evaluate_with_settings <- function(data, settings) {
   used <- c(settings$x, settings$y)
   shown <- c(axis_name(settings$x, settings$x_unit), axis_name(settings$y, settings$y_unit))
   named <- stats::setNames(data[used], shown)
-  evaluation <- evaluate_record(named, shown[1], shown[2], settings$edition, settings$offset)
+  evaluation <- evaluate_record(
+    named, shown[1], shown[2], settings$edition, settings$offset, settings
+  )
   evaluation$result <- set_slope_unit(evaluation$result, settings)
   if (missing_offset) {
     evaluation$notes <- paste("No yield point:", offset_text(settings$x_unit))

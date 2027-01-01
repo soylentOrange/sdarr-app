@@ -154,7 +154,8 @@ record_csv <- function(evaluation) {
 
 #' Settings to be changed in the app to get the same results, NULL for the defaults
 #' @noRd
-changed_settings <- function(settings) {
+changed_settings <- function(evaluation) {
+  settings <- evaluation$settings
   offset <- settings$offset
   changed <- c(
     if (settings$edition != default_edition) paste("the edition of", settings$edition),
@@ -162,9 +163,12 @@ changed_settings <- function(settings) {
       paste0("the yield point", if (!isTRUE(offset == default_offset(settings$x_unit))) {
         paste(" with an offset of", format(offset, digits = 15))
       })
-    }
+    },
+    option_values(evaluation)$name
   )
-  if (length(changed) > 0) paste0(" Select ", paste(changed, collapse = " and "), " there.")
+  count <- length(changed)
+  if (count > 2) changed <- c(paste0(changed[-count], ",", collapse = " "), changed[count])
+  if (count > 0) paste0(" Select ", paste(changed, collapse = " and "), " there.")
 }
 
 #' Section with the test record for download
@@ -180,7 +184,7 @@ data_section <- function(evaluation, file_name, heading = htmltools::tags$h2) {
         "Save the test record (csv)", .noWS = "outside"
       ),
       " and open it in the ", external_link(app_info$url, "sdarr web app"),
-      paste0(".", changed_settings(evaluation$settings))
+      paste0(".", changed_settings(evaluation))
     )
   )
 }
@@ -225,8 +229,10 @@ check_summary <- function(evaluation) {
 }
 
 #' Result of the quality checks and the warning on the fit range, used by the app and the report
+#'
+#' @param advice mention the input of the app that may help
 #' @noRd
-verdict <- function(evaluation) {
+verdict <- function(evaluation, advice = FALSE) {
   checks <- check_summary(evaluation)
   warning <- fit_range_warning(evaluation$result)
   metrics <- if (checks$failed == 0) {
@@ -238,7 +244,18 @@ verdict <- function(evaluation) {
     class = paste("verdict", if (checks$failed > 0) "fail" else if (is.null(warning)) "pass" else "warn"),
     role = "status",
     if (is.null(warning)) metrics else paste0(warning$label, ". ", metrics, "."),
-    if (!is.null(warning)) htmltools::tags$p(warning$text)
+    if (!is.null(warning)) htmltools::tags$p(
+      warning$text,
+      if (advice) paste0(
+        "If the fit range is wrong, ",
+        if (is.null(evaluation$result$settings[[c("lower" = "y.min", "upper" = "y.max")[[warning$limit]]]])) {
+          paste(if (warning$limit == "lower") "set a" else "set an", warning$limit, "limit")
+        } else {
+          paste("change the", warning$limit, "limit")
+        },
+        " for y under \"Search for the fit range\"."
+      )
+    )
   )
 }
 
@@ -323,7 +340,7 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
 
   htmltools::tagList(
     heading("Slope Determination in the Linear Region of a Test Record"),
-    tags$p(paste("Report according to", standard(report$edition))),
+    tags$p(procedure_text(list(evaluation))),
     tags$table(
       class = "head",
       line("Specimen", evaluation$specimen), line("Lab", lab), line("Date", report$date),
@@ -399,7 +416,7 @@ html_report <- function(evaluations, lab = "", include_data = FALSE,
     c(
       list(
         tags$h1("Slope Determination in the Linear Region of Test Records"),
-        tags$p(paste("Report according to", standard(valid[[1]]$settings$edition))),
+        tags$p(procedure_text(valid)),
         overview_table(evaluations, link = function(i, name) {
           tags$a(href = paste0("#record-", i), name)
         })

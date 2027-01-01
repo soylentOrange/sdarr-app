@@ -92,6 +92,20 @@ def run(page):
     assert "data:text/csv;base64," in report
     assert "68973.8" in save(page, app, "#values", "values.csv")
 
+    # options beyond the standard
+    app.locator("#options summary").click()
+    app.fill("#lower_limit", "10")
+    app.check("#downsample")
+    page.wait_for_timeout(1000)
+    app.click("#evaluate")
+    notice = app.locator("#main .message.hint", has_text="Modified procedure")
+    notice.wait_for(timeout=120_000)
+    print(notice.inner_text())
+    assert "above 10 MPa" in notice.inner_text() and "subsampling" in notice.inner_text()
+    assert "with a modified procedure" in save(page, app, "#report", "report_options.html")
+    app.fill("#lower_limit", "")
+    app.uncheck("#downsample")
+
     # several files, with other names of the columns, one of them can not be read
     record = Path(__file__).parents[1] / "inst/app/data/verification_record.csv"
     files = [

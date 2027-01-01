@@ -59,21 +59,26 @@ Sometimes the slope is taken from the wrong part of the curve. The app warns you
   because of strong hardening. The slope is then far too low.
 
 Check the plot of the final fit in both cases. If the fit range is wrong, limit the search with
-the [options below](#options-beyond-the-standard). If the linear region has only a few points,
+the [options below](#search-for-the-fit-range). If the linear region has only a few points,
 repeat the test with a higher sampling rate.
 
-## Options beyond the standard
+## Beyond the standard
 
-These options are not part of ASTM E3076 and are turned off by default. The report states which
-of them you used. The linked sections of the sdarr documentation explain when they help and how
-they affect the slope.
+The following settings are not part of ASTM E3076 and are turned off by default. The report states
+which of them you used.
+
+### Search for the fit range
+
+These options change how the fit range is found. The linked sections of the sdarr documentation
+explain when they help and how they affect the slope.
 
 * **Limits for y:** restrict the search for the fit range. Use a lower limit to skip a
   [toe region](https://soylentorange.github.io/sdarr/articles/smoothing.html#fit-range-within-the-toe-region)
   and an upper limit if the fit range is
   [beyond the yield point](https://soylentorange.github.io/sdarr/articles/smoothing.html#fit-range-beyond-the-yield-point).
   The quality metrics still refer to the complete test record, so do not delete data from your
-  file instead.
+  file instead. If you open several files, the limits are used for all of them with the same unit of
+  y.
 * **Smoothing:** helps to find the fit range in noisy data, i.e. for a relative y-noise above
   about 0.3. The slope itself is calculated from the original data. See [Smoothing](https://soylentorange.github.io/sdarr/articles/smoothing.html#smoothing).
 * **Downsampling:** speeds up the evaluation of large test records. The fit range is first
@@ -81,9 +86,10 @@ they affect the slope.
   standard procedure, but this is not guaranteed. See
   [Subsampling](https://soylentorange.github.io/sdarr/articles/smoothing.html#subsampling).
 
-## Yield point
+### Yield point
 
-The yield point is an additional evaluation and not part of ASTM E3076. The app uses two methods:
+The yield point is an additional evaluation, which does not change the slope. The app uses two
+methods:
 
 * **Ramberg-Osgood fit:** uses all points around the yield point, which makes it less sensitive to
   noise. The [sdarr documentation](https://soylentorange.github.io/sdarr/articles/ramberg_osgood.html#theory)

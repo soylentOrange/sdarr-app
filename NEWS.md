@@ -19,4 +19,11 @@
 * The sidebar is more compact and fits on the screen without scrolling.
 * A warning is given next to the quality metrics when the fit range is probably affected by a toe
   region or beyond the yield point, as the quality metrics may pass nevertheless.
+* Options that are not part of ASTM E3076 were added: limits for y, smoothing, and downsampling.
+  They are turned off by default. The app, the report, and the csv file state which of them were
+  used.
+* A message is shown before the evaluation of test records with many points in the search range.
+* The offset of the yield point and the limits for y are used for all test records with the same
+  unit. They can be changed for each group of test records with the same columns and units.
+* A help text explains the offset of the yield point.
 * Uses sdarr 0.11.0.
