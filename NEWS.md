@@ -26,4 +26,6 @@
 * The offset of the yield point and the limits for y are used for all test records with the same
   unit. They can be changed for each group of test records with the same columns and units.
 * A help text explains the offset of the yield point.
+* The web app can be installed from the web browser and works offline. A new version is only used
+  after the user has agreed to the update.
 * Uses sdarr 0.11.0.

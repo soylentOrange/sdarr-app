@@ -35,5 +35,6 @@ This section is for maintainers.
 
 * **New version of sdarr:** change its version and DOI in `R/about.R`, `CITATION.cff`, and `README.md`, and its version in `DESCRIPTION`. The release of sdarr has to include the WebAssembly files.
 * **Tests:** pull requests are tested on Windows, macOS, and Linux, and the web app is tested in Chrome. Test the app by hand in Safari and Brave.
-* **Web app:** run the workflow *Publish app* for the branch `main`. The app is only published if the tests pass.
+* **Release:** merge the pull request and publish a release with the tag `v` and the version, for example `v0.3.0`. Zenodo archives the source code.
+* **Web app:** run the workflow *Publish app* for the branch `main` after the release. It tests the app, publishes it, and attaches the web app to the release as a zip file. The app is only published if the tests pass. Users are asked before the new version is installed.
 * **Reference data:** run `Rscript tools/test_installation.R path/to/reference/data` to compare the slopes of the ASTM reference data, the round robin data sets, and the TENSTAND data files with pySDAR. The data are not part of the repository.

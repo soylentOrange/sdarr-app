@@ -7,7 +7,7 @@ calculations are done by the R package [sdarr](https://github.com/soylentOrange/
 **Open the app: <https://soylentorange.github.io/sdarr-app/>**
 
 The app runs in your browser, so there is nothing to install. The first start downloads about
-50 MB because the app includes R. It works in current versions of Chrome, Edge, Brave, Safari,
+60 MB because the app includes R. It works in current versions of Chrome, Edge, Brave, Safari,
 and Firefox.
 
 ## Privacy
@@ -21,13 +21,14 @@ for security purposes.
 ## Installing the app
 
 If you use the app regularly, you can install it from your browser. It then opens in its own
-window and also works offline.
+window.
 
 * **Chrome, Edge, and Brave:** click the install icon in the address bar.
 * **Safari on macOS:** choose *File > Add to Dock*.
 
-The installed app takes up about 50 MB. It does not store your test records. When a new version
-is released, the app lets you know, and you decide when to update.
+Your browser stores the files of the app during the first start, so the app also works offline,
+even if you do not install it. Your test records are not stored. When a new version is released,
+the app lets you know, and you decide when to update.
 
 ## Evaluating test records
 
@@ -154,6 +155,9 @@ Click *Verify installation* to compare the results of the app with known values:
 
 Each version of the app uses a fixed version of sdarr, currently
 [0.11.0](https://doi.org/10.5281/zenodo.25838112). Every report states both versions.
+
+Earlier versions are listed under [Releases](https://github.com/soylentOrange/sdarr-app/releases).
+Each of them includes the web app as a zip file, which can be started with a local web server.
 
 ## License
 

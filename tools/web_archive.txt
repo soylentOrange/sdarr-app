@@ -1,0 +1,14 @@
+sdarr-app, archived web app
+
+This folder contains the web app of this version, including R and all packages. It does not
+start by opening index.html, as web browsers need a web server for it. Start one in this folder,
+for example with R (needs the package httpuv)
+
+    httpuv::runStaticServer(".", port = 8000)
+
+or with Python
+
+    python -m http.server 8000
+
+and open http://localhost:8000 in your web browser. The latest version is available at
+https://soylentorange.github.io/sdarr-app/
