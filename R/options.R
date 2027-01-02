@@ -51,7 +51,7 @@ option_values <- function(evaluation) {
     row("Lower limit of y", used$y.min, y_unit, paste("a lower limit of", exact_text(used$y.min), "for y")),
     row("Upper limit of y", used$y.max, y_unit, paste("an upper limit of", exact_text(used$y.max), "for y")),
     row("Smoothing", used$smooth, "points", "smoothing"),
-    row("Downsampling", used$n.grid, "grid points", "downsampling")
+    row("Subsampling", used$n.grid, "grid points", "subsampling")
   )
 }
 
@@ -93,10 +93,12 @@ procedure_text <- function(evaluations) {
 
 # more points in the search range take more than a few seconds
 many_points <- 10000
+# and more than a minute
+very_many_points <- 30000
 
 #' Number of points in the search range, if there are many of them
 #'
-#' The processing time of [sdarr::sdar()] depends on it. It is found by downsampling, which
+#' The processing time of [sdarr::sdar()] depends on it. It is found by subsampling, which
 #' is fast for any number of points.
 #'
 #' @returns NULL for up to `many_points` points, or when it can not be determined
@@ -131,9 +133,7 @@ offset_help <- function() {
     ),
     tags$p(
       class = "note",
-      "The offset is the plastic deformation at the yield point. It has the unit of x, so use 0.2 for",
-      "strain in %. The value for bending is used for",
-      "bone plates (ASTM F382)."
+      "In the unit of x, e.g. 0.2 for strain in %."
     )
   )
 }

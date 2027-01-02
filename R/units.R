@@ -92,21 +92,3 @@ axis_name <- function(name, unit) {
   if (kind == "force" && grepl("^(stress|spannung)", name, ignore.case = TRUE)) return("Force")
   name
 }
-
-#' Meaning of the yield point
-#'
-#' The test record does not show whether it is a tensile or a bending test.
-#' @noRd
-yield_text <- function(evaluation) {
-  if (unit_kind(evaluation$settings$y_unit) == "force") {
-    paste(
-      "Tensile test: divide the force by the original cross-sectional area to get the yield",
-      "strength. Bending test: the yield point describes the specimen, not the material."
-    )
-  } else {
-    paste(
-      "Tensile test: yield strength of the material. Bending test: offset yield strength in",
-      "bending, which is higher."
-    )
-  }
-}

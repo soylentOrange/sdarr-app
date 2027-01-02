@@ -9,7 +9,7 @@ reference_links <- list(
 #' @noRd
 result_view <- function(evaluation, back = NULL) {
   result <- evaluation$result
-  report <- sdarr::sdar_report(result)
+  report <- evaluation_report(evaluation)
   tagList(
     back,
     if (!is.null(back)) h2(evaluation$name),
@@ -46,8 +46,7 @@ result_view <- function(evaluation, back = NULL) {
             col_widths = breakpoints(sm = 12, xl = c(7, 5)),
             imageOutput("plot_yield", height = "420px"),
             div(
-              yield_table(evaluation),
-              p(yield_text(evaluation))
+              yield_table(evaluation)
             )
           )
         }
@@ -78,8 +77,7 @@ overview <- function(evaluations) {
       if (warned > 0) {
         tags$p(
           "The fit range is probably outside the linear region for",
-          if (warned == 1) "1 test record." else paste(warned, "test records."),
-          "Quality metrics can still pass in this case."
+          if (warned == 1) "1 test record." else paste(warned, "test records.")
         )
       }
     ),
@@ -90,7 +88,6 @@ overview <- function(evaluations) {
         if (!all(modified)) paste0(", for ", sum(modified), " of ", length(modified), " test records"), "."
       ))
     },
-    p("Select a test record to see its plots and quality metrics."),
     overview_table(evaluations, link = function(i, name) {
       tags$button(
         type = "button", class = "btn btn-link record-link",
@@ -151,11 +148,14 @@ group_inputs <- function(records, id) {
       )
     ),
     tags$details(
-      tags$summary("Search for the fit range (beyond the standard)"),
+      tags$summary("Fit range options (beyond the standard)"),
       input_pair(limit_input(id("lower_limit"), "Lower", y_unit), limit_input(id("upper_limit"), "Upper", y_unit))
     )
   )
 }
+
+# points are shown in the preview up to this number
+few_points <- 100
 
 #' Plot of all test records before the evaluation
 #' @noRd
@@ -180,6 +180,9 @@ preview_plot <- function(records, columns) {
   colors <- if (count == 1) "red" else grDevices::hcl.colors(count, "viridis", rev = TRUE)
   ggplot2::ggplot(curves, ggplot2::aes(.data$x, .data$y, color = .data$record)) +
     ggplot2::geom_path(na.rm = TRUE) +
+    # a line hides that there are only a few points
+    ggplot2::geom_point(data = curves[curves$record %in% names(which(table(curves$record) <= few_points)), ],
+      size = 1.3, na.rm = TRUE) +
     # different columns or units can not share the axes
     (if (differ) ggplot2::facet_wrap("group", scales = "free")) +
     ggplot2::scale_color_manual(name = NULL, values = colors) +
@@ -206,6 +209,7 @@ deferred <- function(run) {
 }
 
 app_server <- function(input, output, session) {
+  options("shiny.maxRequestSize" = largest_file * 1024^2)
   local <- reactive(runs_locally(session$clientData$url_hostname))
   output$privacy <- renderText(privacy_notice(local()))
 
@@ -452,16 +456,20 @@ app_server <- function(input, output, session) {
         if (count > 1) paste0(", and ", count - 1, " more test record", if (count > 2) "s have" else " has",
           " a large number as well"), "."
       ),
-      "The standard requires that every possible fit range is evaluated, which takes long for this",
-      "number of points. Downsampling is much faster, but it is not part of ASTM E3076.",
+      if (max(points, na.rm = TRUE) > very_many_points) {
+        "The evaluation can take several minutes."
+      } else {
+        "The evaluation may take long."
+      },
+      "Subsampling is much faster, but it is not part of ASTM E3076.",
       tags$button(
         type = "button", class = "btn btn-sm btn-outline-primary",
-        onclick = "Shiny.setInputValue('use_downsampling', true, {priority: 'event'})",
-        "Use downsampling"
+        # set by the web browser, so that it is used even when the app is still busy
+        onclick = "$('#downsample').prop('checked', true).trigger('change')",
+        "Use subsampling"
       )
     )
   })
-  observeEvent(input$use_downsampling, updateCheckboxInput(session, "downsample", value = TRUE))
 
   # ---- values that are too large for a strain -------------------------------------------
   output$hints <- renderUI({
@@ -480,8 +488,7 @@ app_server <- function(input, output, session) {
       div(
         class = "message hint", role = "status",
         if (several) strong(paste0(records()[[members[1]]]$name, if (length(members) > 1) " and others", ": ")),
-        hint, "This does not change the value of the slope, but its unit and the offset of the",
-        "yield point.",
+        hint,
         lapply(c("%", "mm"), function(unit) {
           tags$button(
             type = "button", class = "btn btn-sm btn-outline-primary",
@@ -591,7 +598,6 @@ app_server <- function(input, output, session) {
           "Each file needs a column for x (strain or displacement) and a column for y",
           "(stress or force). Column names, units, separator and decimal mark are detected."
         ),
-        p("If you open several files, they are evaluated with the same settings."),
         message,
         actionButton("example", "Try the example record", class = "btn-outline-primary")
       ))
@@ -732,11 +738,6 @@ app_server <- function(input, output, session) {
       tags$details(
         open = if (!passed) NA,
         tags$summary("Show all values"),
-        p(
-          nrow(comparison), "values are compared. The two test records use different values:",
-          "pySDAR gives the percentages of the 2018 edition, but not the digital resolution of the",
-          "2025 edition or the number of points in the search range."
-        ),
         tags$table(
           class = "values",
           tags$thead(tags$tr(

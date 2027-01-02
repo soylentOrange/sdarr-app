@@ -1,5 +1,8 @@
 # Read test records from text files with unknown format
 
+# size of a file in MB, limited by the memory of the web browser
+largest_file <- 50
+
 #' Read all lines of a text file, also from testing software using UTF-16
 #' @noRd
 read_text <- function(path) {
@@ -36,7 +39,10 @@ split_fields <- function(lines, separator) {
   }
   # a trailing separator would be dropped by strsplit()
   fields <- strsplit(paste0(lines, separator, "|"), separator, fixed = TRUE)
-  lapply(fields, function(x) gsub("^\"|\"$", "", trimws(x[-length(x)])))
+  # all fields at once, this is much faster for large files
+  count <- lengths(fields)
+  text <- gsub("^\"|\"$", "", trimws(unlist(fields)[-cumsum(count)]))
+  unname(split(text, rep(seq_along(lines), count - 1)))
 }
 
 #' Convert to numbers, NA for everything else
@@ -101,10 +107,13 @@ read_record <- function(path, separator = "auto", decimal = "auto", header = NUL
   if (decimal == "auto") decimal <- if (separator == ",") "." else guess$decimal
 
   fields <- split_fields(lines, separator)
-  numbers <- lapply(fields, to_number, decimal = decimal)
-  is_data <- vapply(seq_along(fields), function(i) {
-    sum(!is.na(numbers[[i]])) >= 2 && all(!is.na(numbers[[i]]) | !nzchar(fields[[i]]))
-  }, logical(1))
+  # all fields at once, with the number of the line and the column
+  text <- unlist(fields)
+  values <- to_number(text, decimal)
+  line <- rep(seq_along(fields), lengths(fields))
+  column <- sequence(lengths(fields))
+  count <- function(condition) tabulate(line[condition], length(fields))
+  is_data <- count(!is.na(values)) >= 2 & count(is.na(values) & nzchar(text)) == 0
   if (sum(is_data) < 10) {
     stop("Fewer than 10 lines with at least two numbers were found. ",
       "Check the column separator and the decimal mark.",
@@ -125,7 +134,10 @@ read_record <- function(path, separator = "auto", decimal = "auto", header = NUL
   last <- sum(blocks$lengths[seq_len(block)])
   first <- last - blocks$lengths[block] + 1
   columns <- max(lengths(fields[first:last]))
-  data <- as.data.frame(do.call(rbind, lapply(numbers[first:last], `length<-`, columns)))
+  data <- matrix(NA_real_, last - first + 1, columns)
+  used <- line >= first & line <= last
+  data[cbind(line[used] - first + 1, column[used])] <- values[used]
+  data <- as.data.frame(data)
 
   # names are given by the line above the data, or by the one above the units
   header_line <- function(i) {

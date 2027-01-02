@@ -43,11 +43,11 @@ The 2025 edition of ASTM E3076 is used by default. You can also select the 2018 
 * **Report:** a single html file with the results, quality metrics, and plots. You can also print
   it or save it as a PDF. To get page numbers in Safari, turn on headers and footers in the print
   dialog.
-* **Csv file:** all results with their units, limits, and checks.
+* **Csv file:** all results with their units, limits, and checks, with one column for each test
+  record. The rows are always the same for an edition, and values that do not apply are empty.
 
-If you evaluate several test records at once, the report starts with an overview, and the csv
-file has one column for each record. You can include the test records in the html report, so that
-others can extract them and repeat the evaluation.
+If you evaluate several test records at once, the report starts with an overview. You can include the
+test records in the html report, so that others can extract them and repeat the evaluation.
 
 ## Warnings about the fit range
 
@@ -60,7 +60,7 @@ Sometimes the slope is taken from the wrong part of the curve. The app warns you
   because of strong hardening. The slope is then far too low.
 
 Check the plot of the final fit in both cases. If the fit range is wrong, limit the search with
-the [options below](#search-for-the-fit-range). If the linear region has only a few points,
+the [options below](#fit-range-options). If the linear region has only a few points,
 repeat the test with a higher sampling rate.
 
 ## Beyond the standard
@@ -68,7 +68,7 @@ repeat the test with a higher sampling rate.
 The following settings are not part of ASTM E3076 and are turned off by default. The report states
 which of them you used.
 
-### Search for the fit range
+### Fit range options
 
 These options change how the fit range is found. The linked sections of the sdarr documentation
 explain when they help and how they affect the slope.
@@ -82,7 +82,7 @@ explain when they help and how they affect the slope.
   y.
 * **Smoothing:** helps to find the fit range in noisy data, i.e. for a relative y-noise above
   about 0.3. The slope itself is calculated from the original data. See [Smoothing](https://soylentorange.github.io/sdarr/articles/smoothing.html#smoothing).
-* **Downsampling:** speeds up the evaluation of large test records. The fit range is first
+* **Subsampling:** speeds up the evaluation of large test records. The fit range is first
   searched on a coarse grid and then refined. The slope is usually identical to that of the
   standard procedure, but this is not guaranteed. See
   [Subsampling](https://soylentorange.github.io/sdarr/articles/smoothing.html#subsampling).
@@ -114,18 +114,21 @@ What the yield point means, and which offset you need, depends on your test:
 The offset has the same unit as x, so use 0.2 instead of 0.002 for strain in %. For an extension
 or displacement, you have to enter the offset yourself.
 
-Only data up to the maximum of y is used. If the upper yield strength of a material is the highest
-value of the test record, the app cannot determine a yield point.
+Some materials have an upper and a lower yield point: the curve drops after a first maximum. The app
+marks this maximum in the plot as possible upper yield point. The results of both methods are for
+the curve after the drop. Only data up to the highest value of y is used. If this is the upper yield
+point, there are no results of both methods.
 
 ## Limits
 
 The app is designed for typical test records with a few thousand points. The standard requires that
 every possible fit range is evaluated, so the
 [processing time](https://soylentorange.github.io/sdarr/articles/speed_improvement.html) increases
-with the square of the number of points in the search range. Use the downsampling option for larger
+with the square of the number of points in the search range. Use the subsampling option for larger
 records.
 
-Files can be up to 5 MB in size, which is roughly 200,000 points. For larger files, use
+The app shows a message before the evaluation if a test record has many points in the search range.
+Files can be up to 50 MB in size. For larger files, use
 [sdarr](https://soylentorange.github.io/sdarr/) in R.
 
 ## Comparison with pySDAR
@@ -136,10 +139,11 @@ analyzing data and for validating other software. pySDAR itself uses the 2018 ed
 this edition in sdarr-app if you want to compare the quality metrics. The slope is the same for both
 editions.
 
-Both programs give the same results for File 01 of the ASTM reference data set and for the
-[round robin data sets](https://soylentorange.github.io/sdarr/articles/round_robin_validation.html).
-The only exception is the check of the digital resolution for three data sets, where the 2018
-edition can be interpreted in two ways.
+Both programs give the same slopes and the same values of the quality metrics for File 01 of the
+ASTM reference data set and for the round robin data sets. Only one rating differs: pySDAR rejects
+the digital resolution of the round robin data sets 2, 5, and 7, while sdarr-app accepts it. The
+reason is explained in the
+[validation with the round robin data sets](https://soylentorange.github.io/sdarr/articles/round_robin_validation.html).
 
 ## Verifying the app
 

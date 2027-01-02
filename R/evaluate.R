@@ -21,6 +21,7 @@ evaluate_record <- function(data, x, y, edition = "2025", offset = NULL, options
     list(data, x, y, verbose = FALSE, plot = FALSE, edition = edition), search_arguments(options)
   )))
   yield <- if (!is.null(offset)) find_yield(data, x, y, offset, result)
+  yield$upper <- upper_yield(result, yield)
   list("result" = result, "yield" = yield, "notes" = yield_notes(result, yield))
 }
 
@@ -93,31 +94,55 @@ find_yield <- function(data, x, y, offset, result) {
 #' @noRd
 best_yield <- function(yield) if (is.na(yield$fit)) yield$intersection else yield$fit
 
+#' First maximum of a curve that drops before the yield point is reached
+#'
+#' @returns data.frame with `x` and `y`, NULL when there is no upper yield point
+#' @noRd
+upper_yield <- function(result, yield) {
+  if (is.null(yield) || is.na(best_yield(yield)) || !is.null(fit_range_warning(result)) || is_noisy(result)) {
+    return(NULL)
+  }
+  data <- used_record(result)
+  plastic <- data$x - (data$y - as.numeric(result$sdar$trueIntercept)) / as.numeric(result$sdar$finalSlope)
+  reached <- which(plastic >= yield$offset)
+  if (length(reached) == 0 || reached[1] == 1) return(NULL)
+  first <- which.max(data$y[seq_len(reached[1] - 1)])
+  if (data$y[first] > yield_drop * best_yield(yield)) data[first, c("x", "y")]
+}
+
+#' The noise exceeds the limit of the standard
+#' @noRd
+is_noisy <- function(result) {
+  noise <- result$Data_Quality_Metrics$Noise
+  !isTRUE(noise$x$passed.check) || !isTRUE(noise$y$passed.check)
+}
+
 #' Notes on a yield point which is missing or not reliable
 #' @noRd
 yield_notes <- function(result, yield) {
   if (is.null(yield)) return(character())
   best <- best_yield(yield)
   if (is.na(best)) {
-    return(paste(
-      "No yield point: the test record does not intersect the shifted elastic line before its",
-      "maximum. Either the test ended too early, the offset does not match the unit of x, or the",
-      "maximum is an upper yield strength."
+    unit <- attr(result$sdar$y.upperBound, "label", exact = TRUE)
+    return(paste0(
+      "No yield point: the test record does not intersect the shifted elastic line before its ",
+      "maximum of ", trimws(paste(c(format_value(max(used_record(result)$y)), unit), collapse = " ")),
+      ". Either the test ended too early, the offset does not match ",
+      "the unit of x, or this maximum is the upper yield point."
     ))
   }
   if (!is.null(fit_range_warning(result))) {
     return("The yield point is not reliable because it depends on the slope, which is probably wrong.")
   }
+  # marked in the plot and given in the table
+  if (!is.null(yield$upper)) return(character())
   if (best < as.numeric(result$sdar$y.upperBound)) {
     # e.g. for a wrong unit of x
     return(paste(
       "The yield point may not be reliable because it is within the linear region used for the slope.",
-      "Check the unit of x and the offset. If the material has an upper and a lower yield strength,",
-      "check the plot."
+      "Check the unit of x and the offset."
     ))
   }
-  noise <- result$Data_Quality_Metrics$Noise
-  noisy <- !isTRUE(noise$x$passed.check) || !isTRUE(noise$y$passed.check)
   difference <- 100 * abs(yield$intersection / yield$fit - 1)
   if (is.na(yield$fit)) {
     paste(
@@ -129,7 +154,7 @@ yield_notes <- function(result, yield) {
       "The test record does not intersect the shifted elastic line, so the yield point is only given",
       "by the fit."
     )
-  } else if (noisy) {
+  } else if (is_noisy(result)) {
     paste(
       "The noise exceeds the limit. Use the result of the Ramberg-Osgood fit, because the offset",
       "method depends on only a few data points."
@@ -146,6 +171,8 @@ yield_notes <- function(result, yield) {
 # difference of both methods in percent, where the plot should be checked: it is 0.2 % at most for
 # the TENSTAND data files of real tensile tests
 yield_difference <- 1
+# ratio of the first maximum and the yield point for an upper yield point
+yield_drop <- 1.01
 
 #' Test record used for the results, without missing values
 #'
@@ -340,14 +367,19 @@ plot_yield <- function(result, yield) {
   )
   points <- points[!is.na(points$y), ]
   points$x <- elastic(points$y) + yield$offset
+  if (!is.null(yield$upper)) {
+    points <- rbind(points, data.frame("y" = yield$upper$y, "series" = "possible upper yield point", "x" = yield$upper$x))
+  }
+  shapes <- c("yield point (fit)" = 16, "yield point (offset method)" = 1, "possible upper yield point" = 17)
 
   band <- "fit range of the slope"
   series <- data.frame(
     "name" = c("test record", "shifted elastic line", "Ramberg-Osgood fit",
-      "yield point (fit)", "yield point (offset method)"),
-    "color" = c("red", "#565d66", "black", "blue", "black"),
-    "line" = c("solid", "dotted", "solid", "blank", "blank"), "shape" = c(NA, NA, NA, 16, 1),
-    "width" = c(0.7, 0.7, 1.3, 0.7, 0.7)
+      "yield point (fit)", "yield point (offset method)",
+      "possible upper yield point"),
+    "color" = c("red", "#565d66", "black", "blue", "black", "#0b5c7a"),
+    "line" = c("solid", "dotted", "solid", "blank", "blank", "blank"), "shape" = c(NA, NA, NA, shapes),
+    "width" = c(0.7, 0.7, 1.3, 0.7, 0.7, 0.7)
   )
   series <- series[series$name %in% c(
     "test record", "shifted elastic line", points$series,
@@ -375,8 +407,8 @@ plot_yield <- function(result, yield) {
     }) +
     # the result of the offset method is a circle around the one of the fit
     ggplot2::geom_point(aes(.data$x, .data$y, color = .data$series),
-      data = points, shape = ifelse(grepl("offset", points$series), 1, 16),
-      size = ifelse(grepl("offset", points$series), 4, 2.2), stroke = 0.9
+      data = points, shape = shapes[points$series],
+      size = ifelse(points$series == "yield point (fit)", 2.2, 4), stroke = 0.9
     ) +
     ggplot2::scale_fill_manual(
       name = NULL, values = stats::setNames("#CCE9DA", band),
