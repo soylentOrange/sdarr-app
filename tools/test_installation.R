@@ -65,10 +65,12 @@ new_folder <- function(...) {
   dir.create(path, recursive = TRUE, showWarnings = FALSE)
   path
 }
-read_slope <- function(file) {
-  values <- utils::read.csv(file, encoding = "UTF-8")
-  values$value[values$parameter == "Final slope"]
+# values of the first test record in a csv file
+read_values <- function(file, parameter) {
+  values <- utils::read.csv(file, encoding = "UTF-8", colClasses = "character")
+  values[values$section != "Checks" & grepl(parameter, values$parameter), 5]
 }
+read_slope <- function(file) as.numeric(read_values(file, "^Final slope$"))
 agrees <- function(value, expected) {
   length(value) == 1 && !is.na(value) && abs(value / expected - 1) <= tolerance
 }
@@ -154,7 +156,8 @@ for (name in valid) {
       c("not evaluated", grep(name, all_formats$output, fixed = TRUE, value = TRUE))
     } else {
       value <- read_slope(file)
-      expect(agrees(value, if (name == "percent.csv") slope / 100 else slope), paste("slope", format(value, digits = 12)))
+      # also for a strain in %
+      expect(agrees(value, slope), paste("slope", format(value, digits = 12)))
     }
   })
 }
@@ -188,20 +191,20 @@ check("option", "a single file without options, report and csv file", {
   result <- single("default")
   html <- text_of(result$html)
   c(result$problem, expect(agrees(read_slope(result$csv), slope), "slope"),
-    expect(all(utils::read.csv(result$csv)$edition == 2025), "edition"),
+    expect(identical(read_values(result$csv, "^Edition$"), "2025"), "edition"),
     expect(grepl("68974", html), "slope in the report"), expect(!grepl("data:text/csv", html), "test record is included"),
     expect(!grepl("(src|href)=\"https?://[^\"]*[.](js|css|png|woff2?)", html), "report needs files from the internet"))
 })
 check("option", "--edition 2018", {
   result <- single("edition", "--edition", "2018")
-  c(result$problem, expect(all(utils::read.csv(result$csv)$edition == 2018), "edition"),
+  c(result$problem, expect(identical(read_values(result$csv, "^Edition$"), "2018"), "edition"),
     expect(agrees(read_slope(result$csv), slope), "slope"))
 })
 check("option", "--edition as the first option, where it is taken by Rscript", {
   output <- new_folder("options", "first")
   result <- cli("-e", "2018", "-p", formats, "-f", "comma.csv", "-o", output)
   c(expect(result$status == 0, result$output),
-    expect(all(utils::read.csv(file.path(output, "comma_output.csv"))$edition == 2018), "edition"))
+    expect(identical(read_values(file.path(output, "comma_output.csv"), "^Edition$"), "2018"), "edition"))
 })
 check("option", "--pysdar", {
   read <- function(result) utils::read.csv(result$csv, header = FALSE)
@@ -211,10 +214,7 @@ check("option", "--pysdar", {
     expect(agrees(as.numeric(read(former)$V2[23]), slope), "slope"))
 })
 check("option", "--yield and --offset", {
-  yield <- function(result) {
-    values <- utils::read.csv(result$csv)
-    values$value[grepl("Yield point", values$parameter)]
-  }
+  yield <- function(result) as.numeric(read_values(result$csv, "^Yield point"))
   default <- single("yield", "--yield")
   offset <- single("yield_offset", "--offset", "0.001")
   c(default$problem, offset$problem, expect(length(yield(default)) == 2, "no yield point"),
