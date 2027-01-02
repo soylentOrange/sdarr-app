@@ -9,7 +9,8 @@ test_that("the procedure of the standard is used by default", {
   expect_false(is_modified(evaluation))
   expect_null(option_notice(evaluation))
   expect_equal(procedure_text(list(evaluation)), "Report according to ASTM E3076-25")
-  expect_false("Modified Procedure" %in% single_values(evaluation)$section)
+  values <- result_values(list(evaluation))
+  expect_equal(values[values$section == "Modified Procedure", 5], rep("", 4))
 })
 
 test_that("a lower limit skips a toe region", {
@@ -56,17 +57,17 @@ test_that("the options are saved and given in the report", {
   evaluation <- evaluate_data(seating_record(),
     lower_limit = 55, upper_limit = 150, smooth = TRUE, downsample = TRUE, y_unit = "MPa"
   )
-  values <- single_values(evaluation)
+  values <- result_values(list(evaluation))
   values <- values[values$section == "Modified Procedure", ]
-  expect_equal(values$parameter, c("Lower limit of y", "Upper limit of y", "Smoothing", "Downsampling"))
-  expect_equal(values$value[1:2], c(55, 150))
+  expect_equal(values$parameter, c("Lower limit of y", "Upper limit of y", "Smoothing", "Subsampling"))
+  expect_equal(values[1:2, 5], c("55", "150"))
   expect_equal(values$unit[1], "MPa")
 
   report <- html_report(list(evaluation), include_data = TRUE)
   expect_match(report, "Report based on ASTM E3076-25 with a modified procedure, see the remarks")
   expect_match(report, "Modified procedure, not according to ASTM E3076-25: fit range was searched above 55 MPa")
   expect_match(report, paste(
-    "Select a lower limit of 55 for y, an upper limit of 150 for y, smoothing, and downsampling there."
+    "Select a lower limit of 55 for y, an upper limit of 150 for y, smoothing, and subsampling there."
   ))
 })
 
@@ -80,7 +81,7 @@ test_that("options may differ between the test records", {
   expect_match(as.character(overview(evaluations)), "not according to ASTM E3076-25, for 1 of 2 test records.")
   expect_match(as.character(overview(evaluations[1])), "not according to ASTM E3076-25.", fixed = TRUE)
   expect_no_match(as.character(overview(evaluations[2])), "modified procedure")
-  combined <- combined_values(evaluations)
+  combined <- result_values(evaluations)
   expect_equal(unlist(combined[combined$parameter == "Lower limit of y", c("a.csv", "b.csv")], use.names = FALSE), c("55", ""))
 })
 

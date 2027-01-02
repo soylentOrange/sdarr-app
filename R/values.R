@@ -1,39 +1,46 @@
 # Results as csv files
 
-#' Results of a single test record
-#' @noRd
-single_values <- function(evaluation) {
-  report <- sdarr::sdar_report(evaluation$result, specimen = evaluation$specimen)
-  values <- as.data.frame(report)
-  yield <- yield_values(evaluation)
-  if (!is.null(yield)) values <- rbind(values, yield[names(values)])
-  options <- option_values(evaluation)
-  if (!is.null(options)) values <- rbind(values, options[names(values)])
-  warning <- fit_range_warning(evaluation$result)
-  if (!is.null(warning)) {
-    values <- rbind(values, data.frame(
-      "section" = "Warning", "parameter" = warning$label, "value" = NA, "unit" = "",
-      "limit" = "", "check" = NA
-    )[names(values)])
-  }
-  cbind(
-    "specimen" = evaluation$specimen, "record" = evaluation$name, "edition" = report$edition,
-    "sdarr" = as.character(utils::packageVersion("sdarr")), values
-  )
-}
+# Rows of the csv file. All of them are always given in this order, so that files for the same edition
+# have the same length. Values that do not apply are empty.
+metric_rows <- c("Relative x-resolution", "Relative y-resolution", "Relative x-noise", "Relative y-noise",
+  "1st Quartile relative residual slope", "1st Quartile number of points",
+  "4th Quartile relative residual slope", "4th Quartile number of points", "Relative fit range")
+value_rows <- list(
+  "General" = c("Error", "Specimen", "Edition", "Software", "Column of x", "Column of y", "Unit of x", "Unit of y"),
+  "Digital Resolution" = c(
+    "Relative x-resolution", "Bin number z (x)", "% at this resolution (x)", "% in zeroth bin (x)",
+    "Relative y-resolution", "Bin number z (y)", "% at this resolution (y)", "% in zeroth bin (y)"
+  ),
+  "Noise" = metric_rows[3:4], "Curvature" = metric_rows[5:8], "Fit Range" = metric_rows[9],
+  "Slope Determination Results" = c("Final slope", "True intercept", "Lower y bound of fit range",
+    "Upper y bound of fit range"),
+  "Yield Point" = c("Yield point (Ramberg-Osgood fit)", "Yield point (offset method)", "Offset",
+    "Possible upper yield point"),
+  "Modified Procedure" = c("Lower limit of y", "Upper limit of y", "Smoothing", "Subsampling"),
+  "Checks" = c(metric_rows, "All quality metrics", "Warning")
+)
+# not part of the edition of 2025
+former_rows <- c("Bin number z (x)", "% at this resolution (x)", "% in zeroth bin (x)",
+  "Bin number z (y)", "% at this resolution (y)", "% in zeroth bin (y)")
 
-#' Results of several test records, with one column for each of them
+#' Ten digits are enough for a result, all of them would show the round-off, e.g. 249.99999999999989
 #' @noRd
-combined_values <- function(evaluations) {
+result_text <- function(x) ifelse(is.na(x), "", trimws(formatC(x, digits = 10, format = "g", width = 1)))
+
+#' Results with one column for each of the test records
+#' @noRd
+result_values <- function(evaluations) {
   columns <- lapply(evaluations, function(evaluation) {
     general <- function(parameter, value) {
       data.frame("section" = "General", "parameter" = parameter, "unit" = "", "limit" = "",
         "text" = value
       )
     }
-    if (!is.null(evaluation$error)) return(general("Error", evaluation$error))
+    if (!is.null(evaluation$error)) {
+      return(rbind(general("Error", evaluation$error), general("Specimen", evaluation$specimen)))
+    }
     settings <- evaluation$settings
-    values <- as.data.frame(sdarr::sdar_report(evaluation$result))
+    values <- as.data.frame(evaluation_report(evaluation))
     yield <- yield_values(evaluation)
     if (!is.null(yield)) values <- rbind(values, yield[names(values)])
     options <- option_values(evaluation)
@@ -41,11 +48,12 @@ combined_values <- function(evaluations) {
     checks <- values[!is.na(values$check), ]
     warning <- fit_range_warning(evaluation$result)
     rbind(
-      general("Edition", settings$edition),
-      general("Version of sdarr", as.character(utils::packageVersion("sdarr"))),
+      general("Specimen", evaluation$specimen), general("Edition", settings$edition),
+      # a version alone would be changed to a date by spreadsheet software
+      general("Software", software_text()),
       general("Column of x", settings$x), general("Column of y", settings$y),
       general("Unit of x", settings$x_unit), general("Unit of y", settings$y_unit),
-      cbind(values[c("section", "parameter", "unit", "limit")], "text" = exact_text(values$value)),
+      cbind(values[c("section", "parameter", "unit", "limit")], "text" = result_text(values$value)),
       data.frame("section" = "Checks", "parameter" = c(checks$parameter, "All quality metrics"),
         "unit" = "", "limit" = "", "text" = c(checks$check, all(checks$check))
       ),
@@ -59,12 +67,20 @@ combined_values <- function(evaluations) {
 
   key <- function(table) paste(table$section, table$parameter, sep = "\r")
   rows <- do.call(rbind, columns)
-  # messages are shown at the top
-  rows <- rows[order(rows$parameter != "Error"), ]
-  combined <- rows[!duplicated(key(rows)), c("section", "parameter", "unit", "limit")]
+  combined <- data.frame("section" = rep(names(value_rows), lengths(value_rows)),
+    "parameter" = unlist(value_rows, use.names = FALSE))
+  # the same edition is used for all test records
+  valid <- succeeded(evaluations)
+  if (length(valid) == 0 || valid[[1]]$settings$edition != "2018") {
+    combined <- combined[!combined$parameter %in% former_rows, ]
+  }
+  for (column in c("unit", "limit")) {
+    text <- rows[[column]][match(key(combined), key(rows))]
+    combined[[column]] <- ifelse(is.na(text), "", text)
+  }
   # units are only given when they are the same for all test records
   units <- tapply(rows$unit, key(rows), function(unit) length(unique(unit)))
-  combined$unit[units[key(combined)] > 1] <- "(see unit of x and y)"
+  combined$unit[which(units[key(combined)] > 1)] <- "(see unit of x and y)"
   for (i in seq_along(columns)) {
     text <- columns[[i]]$text[match(key(combined), key(columns[[i]]))]
     combined[[length(combined) + 1]] <- ifelse(is.na(text), "", text)
@@ -76,12 +92,7 @@ combined_values <- function(evaluations) {
 #' Save the results in a single csv file
 #' @noRd
 write_values <- function(evaluations, file) {
-  values <- if (length(evaluations) == 1) {
-    single_values(evaluations[[1]])
-  } else {
-    combined_values(evaluations)
-  }
-  utils::write.csv(values, file, row.names = FALSE, na = "", fileEncoding = "UTF-8")
+  utils::write.csv(result_values(evaluations), file, row.names = FALSE, na = "", fileEncoding = "UTF-8")
 }
 
 #' Results with the names and in the order of the csv files of pySDAR

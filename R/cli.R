@@ -306,14 +306,14 @@ cli_line <- function(evaluation) {
   if (!is.null(evaluation$error)) {
     return(paste0(evaluation$name, ": not evaluated, ", evaluation$error))
   }
-  table <- sdarr::sdar_report(evaluation$result)$table
+  table <- evaluation_report(evaluation)$table
   slope <- value_text(table[table$parameter == "Final slope", ])
   yield <- yield_values(evaluation)
   checks <- check_summary(evaluation)
   paste0(
     evaluation$name, ": ", columns_text(evaluation), ", slope ", slope, ", ",
     if (!is.null(yield)) {
-      paste0("yield point ", value_text(yield[1, ]), if (nrow(yield) == 3) {
+      paste0("yield point ", value_text(yield[1, ]), if (!anyNA(evaluation$yield[c("fit", "intersection")])) {
         paste0(" (offset method: ", value_text(yield[2, ]), ")")
       }, ", ")
     },

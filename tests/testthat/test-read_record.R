@@ -27,3 +27,16 @@ test_that("other separators and decimal marks are detected", {
   expect_equal(record[c("separator", "decimal")], list("separator" = ";", "decimal" = ","))
   expect_equal(record$data$Dehnung, seq_len(15) / 1e4)
 })
+
+test_that("the longest block of data is used, also with empty fields", {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path))
+  writeLines(c(
+    "t,x,y", "s,mm,N", paste(1:15, 1:15, 2 * 1:15, sep = ","), "End of the first part",
+    "t,x,y", "s,mm,N", paste(1:25, 1:25, ifelse(1:25 == 3, "", 3 * 1:25), sep = ",")
+  ), path)
+  data <- read_record(path)$data
+  expect_equal(dim(data), c(25, 3))
+  expect_equal(as.numeric(data$y), ifelse(1:25 == 3, NA, 3 * 1:25))
+  expect_equal(unit_of(data, "y"), "N")
+})

@@ -51,6 +51,22 @@ report_table <- function(report, part) {
   htmltools::tags$table(class = "values", htmltools::tags$tbody(rows))
 }
 
+#' Report of sdarr on an evaluation
+#'
+#' A strain in % has no dimension, so the slope is given in the unit of y, e.g. in MPa and not in
+#' MPa/%. The result itself is not changed, as the plots need the slope in the units of the data.
+#' @noRd
+evaluation_report <- function(evaluation, ...) {
+  result <- evaluation$result
+  factor <- switch(unit_kind(evaluation$settings$x_unit), "percent" = 100, "micro" = 1e6)
+  if (!is.null(factor)) {
+    unit <- evaluation$settings$y_unit
+    result$sdar$finalSlope <- as.numeric(result$sdar$finalSlope) * factor
+    attr(result$sdar$finalSlope, "label") <- if (nzchar(unit)) unit
+  }
+  sdarr::sdar_report(result, ...)
+}
+
 #' Text with five digits, as used by sdar_report()
 #' @noRd
 format_value <- function(x) {
@@ -65,11 +81,12 @@ yield_values <- function(evaluation) {
   yield <- evaluation$yield
   if (is.null(yield) || is.na(best_yield(yield))) return(NULL)
   units <- evaluation$settings[c("x_unit", "y_unit")]
-  values <- c(yield$fit, yield$intersection, yield$offset)
+  values <- c(yield$fit, yield$intersection, yield$offset, if (is.null(yield$upper)) NA else yield$upper$y)
   data.frame(
     "section" = "Yield Point",
-    "parameter" = c("Yield point (Ramberg-Osgood fit)", "Yield point (offset method)", "Offset"),
-    "value" = values, "unit" = c(units$y_unit, units$y_unit, units$x_unit), "limit" = "",
+    "parameter" = c("Yield point (Ramberg-Osgood fit)", "Yield point (offset method)", "Offset",
+      "Possible upper yield point"),
+    "value" = values, "unit" = c(units$y_unit, units$y_unit, units$x_unit, units$y_unit), "limit" = "",
     "check" = NA, "text" = format_value(values)
   )[!is.na(values), ]
 }
@@ -94,13 +111,11 @@ yield_introduction <- function(evaluation) {
   # an extension or a displacement is no strain
   strain <- unit_kind(evaluation$settings$x_unit) %in% c("none", "ratio", "percent", "micro")
   htmltools::tags$p(
-    "This evaluation is not part of ASTM E3076. The Ramberg-Osgood fit uses all points around the",
+    "Not part of ASTM E3076. The Ramberg-Osgood fit uses all points from",
     paste0(
-      "yield point (", paste(fit_interval(), collapse = " to "), " times the offset",
-      if (strain) " strain", "), which makes it less sensitive to noise. The "
+      paste(fit_interval(), collapse = " to "), " times the offset", if (strain) " strain", ", see the "
     ),
-    external_link(app_info$yield_url, "sdarr documentation"),
-    " explains the method. The offset method is given for comparison."
+    external_link(app_info$yield_url, "sdarr documentation"), "."
   )
 }
 
@@ -213,7 +228,7 @@ software_line <- function() {
 #' Number and text of the quality checks
 #' @noRd
 check_summary <- function(evaluation) {
-  report <- sdarr::sdar_report(evaluation$result)
+  report <- evaluation_report(evaluation)
   checks <- report$table$check
   failed <- sum(!checks, na.rm = TRUE)
   count <- sum(!is.na(checks))
@@ -253,7 +268,7 @@ verdict <- function(evaluation, advice = FALSE) {
         } else {
           paste("change the", warning$limit, "limit")
         },
-        " for y under \"Search for the fit range\"."
+        " for y under \"Fit range options\"."
       )
     )
   )
@@ -292,7 +307,7 @@ overview_table <- function(evaluations, link = function(i, name) name) {
         tags$td(class = "fail", colspan = 2 + differ + yield, paste("Not evaluated:", evaluation$error))
       ))
     }
-    table <- sdarr::sdar_report(evaluation$result)$table
+    table <- evaluation_report(evaluation)$table
     slope <- table[table$parameter == "Final slope", ]
     checks <- check_summary(evaluation)
     warning <- fit_range_warning(evaluation$result)
@@ -330,7 +345,7 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
                           heading = htmltools::tags$h1, subheading = htmltools::tags$h2) {
   tags <- htmltools::tags
   result <- evaluation$result
-  report <- sdarr::sdar_report(result, specimen = evaluation$specimen, lab = lab)
+  report <- evaluation_report(evaluation, specimen = evaluation$specimen, lab = lab)
   line <- function(label, value) {
     if (nzchar(value)) tags$tr(tags$th(scope = "row", label), tags$td(value))
   }
@@ -351,8 +366,11 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
     report_table(report, "results"),
     subheading("Quality metrics"),
     report_table(report, "metrics"),
-    subheading("Remarks"),
-    tags$ul(lapply(c(evaluation$hint, report$remarks), tags$li)),
+    tags$section(
+      class = "remarks",
+      subheading("Remarks"),
+      tags$ul(lapply(c(evaluation$hint, report$remarks), tags$li))
+    ),
     tags$section(
       class = "plots",
       subheading("Plots"),
@@ -383,10 +401,7 @@ record_report <- function(evaluation, lab = "", include_data = FALSE,
         if (!is.null(yield_values(evaluation))) {
           tags$div(
             class = "yield",
-            tags$div(
-              yield_table(evaluation),
-              tags$p(yield_text(evaluation))
-            ),
+            tags$div(yield_table(evaluation)),
             embedded_plot(
               record_plot(evaluation, "yield"),
               "Test record with the yield point by both methods and the shifted elastic line",

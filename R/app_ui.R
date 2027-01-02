@@ -56,39 +56,8 @@ app_ui <- function() {
           conditionalPanel("!output.several", textInput("specimen", "Specimen")),
           textInput("lab", "Lab")
         ),
-        radioButtons("edition", "Edition of ASTM E3076",
+        radioButtons("edition", "ASTM E3076",
           choices = c("2025", "2018"), selected = default_edition, inline = TRUE
-        ),
-        h2("Beyond the standard", class = "sidebar-heading"),
-        p(class = "note", "Not part of ASTM E3076. The report states what you used."),
-        checkboxInput("yield", "Determine the yield point"),
-        conditionalPanel(
-          "input.yield",
-          numericInput("offset", offset_label(""),
-            value = default_offset(""), min = 0, step = 0.001
-          ),
-          offset_help()
-        ),
-        tags$details(
-          id = "options",
-          tags$summary("Search for the fit range", textOutput("options_used", inline = TRUE)),
-          input_pair(limit_input("lower_limit", "Lower", ""), limit_input("upper_limit", "Upper", "")),
-          p(
-            class = "note", "The fit range is only searched within the limits, e.g. above a ",
-            external_link(option_url("fit-range-within-the-toe-region"), "toe region"), " or below the ",
-            external_link(option_url("fit-range-beyond-the-yield-point"), "yield point"), ". ",
-            textOutput("limits_scope", inline = TRUE)
-          ),
-          checkboxInput("smooth", "Smoothing"),
-          p(
-            class = "note", "For noisy data. The slope is still calculated from the original data. ",
-            external_link(option_url("smoothing"), "When does it help?")
-          ),
-          checkboxInput("downsample", "Downsampling"),
-          p(
-            class = "note", "Faster for large test records. ",
-            external_link(option_url("subsampling"), "How does it affect the slope?")
-          )
         ),
         tags$details(
           tags$summary("File format and units"),
@@ -104,6 +73,39 @@ app_ui <- function() {
           ),
           input_pair(textInput("x_unit", "Unit of x"), textInput("y_unit", "Unit of y"))
         ),
+        h2("Beyond the standard", class = "sidebar-heading"),
+        p(class = "note", "Not part of ASTM E3076."),
+        checkboxInput("yield", "Determine the yield point"),
+        conditionalPanel(
+          "input.yield",
+          numericInput("offset", offset_label(""),
+            value = default_offset(""), min = 0, step = 0.001
+          ),
+          offset_help()
+        ),
+        tags$details(
+          id = "options",
+          tags$summary("Fit range options", textOutput("options_used", inline = TRUE)),
+          input_pair(limit_input("lower_limit", "Lower", ""), limit_input("upper_limit", "Upper", "")),
+          p(
+            class = "note", "The fit range is only searched within the limits, e.g. above a ",
+            external_link(option_url("fit-range-within-the-toe-region"), "toe region"), " or below the ",
+            external_link(option_url("fit-range-beyond-the-yield-point"), "yield point"), ". ",
+            textOutput("limits_scope", inline = TRUE)
+          ),
+          checkboxInput("smooth", "Smoothing"),
+          p(
+            class = "note", "For noisy data. The slope is still calculated from the original data. ",
+            external_link(option_url("smoothing"), "When does it help?")
+          ),
+          checkboxInput("downsample", "Subsampling"),
+          p(
+            class = "note",
+            "Faster for large test records. Fewer fit ranges are evaluated, but each with all of its data points. ",
+            external_link(option_url("subsampling"), "How does it affect the slope?")
+          )
+        ),
+        tags$hr(class = "sidebar-line"),
         actionButton("evaluate", "Evaluate", class = "btn-primary w-100")
       )
     ),

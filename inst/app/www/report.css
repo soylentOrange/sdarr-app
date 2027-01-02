@@ -1,4 +1,4 @@
-@page { size: A4; margin: 18mm 17mm 20mm;
+@page { size: A4; margin: 15mm 17mm 17mm;
   @bottom-right { content: counter(page) " / " counter(pages); font: 9pt Helvetica, Arial, sans-serif; } }
 body { max-width: 46rem; margin: 2.5rem auto; padding: 0 1.25rem; color: #1b1f24;
   font: 16px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif; }
@@ -36,14 +36,18 @@ a { color: #0b5c7a; }
   body { margin: 0; max-width: none; padding: 0; font-size: 10.5pt; line-height: 1.4;
     print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   h1 { font-size: 16pt; }
-  h2, h3 { font-size: 12.5pt; margin: 1.3rem 0 .35rem; }
+  h2, h3 { font-size: 12.5pt; margin: 1rem 0 .3rem; }
+  p { margin: .4rem 0; }
+  ul { margin: .3rem 0 .5rem; }
+  table.head { margin-top: .6rem; }
   article { margin: 0; border: 0; break-before: page; }
   article h2 { font-size: 16pt; margin-top: 0; }
-  th, td { padding: .18rem .5rem .18rem 0; }
-  table.values .section th { padding-top: .5rem; }
-  /* tables on the first page, all of the plots on the second one */
-  .plots { break-before: page; width: 82%; }
-  .plots h2, .plots h3 { margin-top: 0; }
+  th, td { padding: .12rem .5rem .12rem 0; }
+  table.values .section th { padding-top: .4rem; }
+  /* All of the plots are on the second page. The remarks are on the first one, if they fit. */
+  .plots { width: 76%; }
+  .plots div { margin-bottom: .3rem; }
+  .yield img { width: 54%; }
   .plots div, section { break-inside: avoid; }
-  .software { margin-top: 1.2rem; }
+  .software { margin-top: .8rem; }
 }

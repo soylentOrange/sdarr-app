@@ -15,7 +15,7 @@ test_that("errors do not affect other test records", {
   expect_match(evaluations[[3]]$error, "no column \"strain\"")
   expect_length(succeeded(evaluations), 1)
 
-  values <- combined_values(evaluations)
+  values <- result_values(evaluations)
   expect_named(values, c("section", "parameter", "unit", "limit",
     "verification_record.csv", "broken.csv", "other.csv"))
   slope <- values[values$parameter == "Final slope", ]
@@ -100,14 +100,24 @@ test_that("the slope has the unit of y for a strain without dimension", {
   record <- read_records(example_file())
   slope <- function(...) {
     evaluation <- evaluate_records(record, utils::modifyList(settings, list(...)))[[1]]
-    table <- sdarr::sdar_report(evaluation$result)$table
+    table <- evaluation_report(evaluation)$table
     table$unit[table$parameter == "Final slope"]
   }
   expect_equal(slope(), "MPa")
   expect_equal(slope(add_yield = TRUE), "MPa")
-  expect_equal(slope(x_unit = "%"), "MPa/%")
+  expect_equal(slope(x_unit = "%"), "MPa")
   expect_equal(slope(x_unit = "mm", y_unit = "kN"), "kN/mm")
   expect_equal(slope(y_unit = ""), slope(y_unit = "", add_yield = TRUE))
+
+  # the same slope for a strain in % and in um/m
+  value <- function(factor, unit) {
+    record[[1]]$data$strain <- record[[1]]$data$strain * factor
+    evaluation <- evaluate_records(record, utils::modifyList(settings, list(x_unit = unit)))[[1]]
+    values <- result_values(list(evaluation))
+    as.numeric(values[values$parameter == "Final slope", 5])
+  }
+  expect_equal(value(100, "%"), value(1, "mm/mm"))
+  expect_equal(value(1e6, "um/m"), value(1, "mm/mm"))
 })
 
 test_that("the yield point is found by both methods", {
@@ -134,14 +144,16 @@ test_that("the yield point is found by both methods", {
   expect_match(cli_line(evaluation), "yield point 1[56][0-9.]+ MPa \\(offset method: 1[56]")
   html <- html_report(list(evaluation))
   expect_match(html, "<td>Ramberg-Osgood fit</td>.*<td>Offset method</td>.*<td>Offset</td>")
-  expect_match(html, "not part of ASTM E3076", fixed = TRUE)
+  expect_match(html, "Not part of ASTM E3076", fixed = TRUE)
   # range of the fit
-  expect_match(html, "(0.8 to 1.25 times the offset strain)", fixed = TRUE)
-  expect_match(html, "The\\s+<a href=\"https://[^\"]*\"[^>]*>sdarr documentation</a> explains")
-  single <- single_values(evaluation)
-  expect_equal(single$value[single$section == "Yield Point"], c(evaluation$yield$fit, value, 0.002))
-  combined <- combined_values(list(evaluation, without))
-  expect_equal(combined[combined$parameter == "Yield point (offset method)", 5], exact_text(value))
+  expect_match(html, "0.8 to 1.25 times the offset strain,", fixed = TRUE)
+  expect_match(html, "see the\\s+<a href=\"https://[^\"]*\"[^>]*>sdarr documentation</a>")
+  single <- result_values(list(evaluation))
+  expect_equal(as.numeric(single[single$section == "Yield Point", 5]), c(evaluation$yield$fit, value, 0.002, NA))
+  # no version that is changed to a date by spreadsheet software
+  expect_match(single[single$parameter == "Software", 5], "^sdarr-app ")
+  combined <- result_values(list(evaluation, without))
+  expect_equal(combined[combined$parameter == "Yield point (offset method)", 5], result_text(value))
   expect_match(as.character(overview_table(list(evaluation, evaluation))), "Yield point")
   expect_no_match(as.character(overview_table(list(without, without))), "Yield point")
   expect_match(changed_settings(evaluation), "Select the yield point there")
@@ -216,13 +228,11 @@ test_that("the yield point needs an offset for an extension", {
 
   extension <- evaluate(x_unit = "mm", y_unit = "kN", offset = 0.002)
   expect_false(is.na(extension$yield$fit))
-  expect_match(html_report(list(extension)), "original cross-sectional area", fixed = TRUE)
-  expect_match(html_report(list(extension)), "(0.8 to 1.25 times the offset)", fixed = TRUE)
+  expect_match(html_report(list(extension)), "0.8 to 1.25 times the offset,", fixed = TRUE)
   expect_match(offset_text("mm"), "gauge length for a tensile test, or 0.002 times the center span")
   # the kind of test is not known
   expect_equal(offset_label("%"), "Offset (%)")
   expect_equal(offset_label(""), "Offset")
-  expect_match(yield_text(evaluate()), "Tensile test: .*Bending test: offset yield strength in bending")
 })
 
 test_that("a strain with the unit of a length is shown as extension", {
@@ -295,10 +305,11 @@ test_that("a fit range outside of the linear region is reported next to the qual
   expect_match(as.character(overview_table(evaluations)), "class=\"warn\">Fit range probably affected")
   expect_match(as.character(overview(evaluations[c(1, 1)])), "verdict pass")
 
-  single <- single_values(evaluations[[2]])
-  expect_equal(single$parameter[single$section == "Warning"], label(2))
-  expect_false("Warning" %in% single_values(evaluations[[1]])$section)
-  combined <- combined_values(evaluations)
+  single <- result_values(evaluations[2])
+  expect_equal(single[single$parameter == "Warning", 5], label(2))
+  single <- result_values(evaluations[1])
+  expect_equal(single[single$parameter == "Warning", 5], "")
+  combined <- result_values(evaluations)
   expect_equal(unlist(combined[combined$parameter == "Warning", 5:7], use.names = FALSE), c("", label(2), label(3)))
 })
 
@@ -317,5 +328,58 @@ test_that("a maximum before the yield point is explained", {
   record[[1]]$data <- data.frame("strain" = strain,
     "stress" = ifelse(strain <= 280 / 210000, 210000 * strain, 250) + stats::rnorm(10000, 0, 0.1))
   evaluation <- evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE)))[[1]]
-  expect_match(evaluation$notes, "maximum is an upper yield strength")
+  expect_match(evaluation$notes, "maximum of 27[0-9.]+\\. .*is the upper yield point")
+
+  # reached again due to hardening
+  strain <- seq(0, 0.04, length.out = 8001)
+  record[[1]]$data <- data.frame("strain" = strain, "stress" = pmin(
+    70000 * strain, pmax(250, 270 - 30000 * (strain - 270 / 70000)) + 2500 * pmax(0, strain - 0.02)
+  ))
+  evaluation <- evaluate_records(record, utils::modifyList(settings, list(add_yield = TRUE)))[[1]]
+  expect_length(evaluation$notes, 0)
+  expect_equal(evaluation$yield$upper$y, 270, tolerance = 0.005)
+  expect_equal(evaluation$yield$fit, 250, tolerance = 0.005)
+  values <- result_values(list(evaluation))
+  expect_equal(as.numeric(values[values$parameter == "Possible upper yield point", 5]), evaluation$yield$upper$y)
+  expect_match(html_report(list(evaluation)), "<td>Possible upper yield point</td>", fixed = TRUE)
+  expect_match(cli_line(evaluation), "yield point 250.* \\(offset method: 250")
+  expect_no_warning(ggplot2::ggplot_build(record_plot(evaluation, "yield")))
+
+  # not for a curve without a drop
+  evaluation <- evaluate_records(read_records(example_file()), utils::modifyList(settings, list(add_yield = TRUE)))[[1]]
+  expect_null(evaluation$yield$upper)
+  values <- result_values(list(evaluation))
+  expect_equal(values[values$parameter == "Possible upper yield point", 5], "")
+})
+
+test_that("results are rounded for the csv file", {
+  expect_equal(result_text(c(249.99999999999989, 70000.008434949967, 0, 200, 0.002, NA)),
+    c("250", "70000.00843", "0", "200", "0.002", ""))
+})
+
+test_that("csv files have the same rows for all settings", {
+  records <- read_records(c(example_file(), file.path(local_folder(list("broken.csv" = "text")), "broken.csv")))
+  rows <- function(..., used = 1:2) {
+    evaluations <- evaluate_records(records, utils::modifyList(settings, list(...)))[used]
+    # no value is missing in the list of the rows
+    valid <- succeeded(evaluations)
+    for (evaluation in valid) {
+      names <- c(evaluation_report(evaluation)$table$parameter, yield_values(evaluation)$parameter,
+        option_values(evaluation)$parameter)
+      values <- result_values(list(evaluation))
+      expect_true(all(nzchar(values[match(names, values$parameter), 5])))
+    }
+    result_values(evaluations)[c("section", "parameter")]
+  }
+  expected <- rows(used = 1)
+  expect_equal(nrow(expected), sum(lengths(value_rows)) - length(former_rows))
+  expect_identical(rows(), expected)
+  expect_identical(rows(used = 2), expected)
+
+  # more rows for the digital resolution
+  former <- rows(edition = "2018", used = 1)
+  expect_equal(nrow(former), sum(lengths(value_rows)))
+  expect_identical(rows(edition = "2018", add_yield = TRUE), former)
+  expect_equal(former[!former$parameter %in% former_rows, ], expected, ignore_attr = TRUE)
+  expect_identical(rows(add_yield = TRUE, lower_limit = 10, upper_limit = 150, smooth = TRUE, downsample = TRUE), expected)
 })

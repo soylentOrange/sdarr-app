@@ -91,7 +91,7 @@
     if (!message || message.type !== "sdarr-app") return;
     if (message.state === "download" && (updating || message.build === own.build)) {
       const share = Math.floor(100 * message.share);
-      show(`${updating ? "Downloading the new version" : "Downloading the app"}: ${share} %`);
+      show(`${updating ? "Downloading the new version" : "Downloading components"}: ${share} %`);
       if (!updating && message.share >= 1) hide();
     }
     if (message.state === "refused") refused = true;

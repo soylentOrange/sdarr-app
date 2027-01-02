@@ -18,12 +18,21 @@ $(function () {
     frame.title = "Report";
     frame.style.cssText = "position:fixed;top:0;left:-1000px;width:800px;height:600px;border:0";
     frame.onload = function () {
-      // the title is suggested as file name
-      var title = document.title;
-      document.title = report.title;
+      // The title is suggested as file name. Web browsers use the one of the whole page, and the
+      // published app is a frame of it.
+      var pages = [document];
+      if (window.top !== window) {
+        try { pages.push(window.top.document); } catch (error) { /* page of another site */ }
+      }
+      var titles = pages.map(function (page) { return page.title; });
+      pages.forEach(function (page) { page.title = report.title; });
+      frame.contentWindow.addEventListener("afterprint", function () {
+        setTimeout(function () {
+          pages.forEach(function (page, i) { page.title = titles[i]; });
+        }, 1000);
+      }, { once: true });
       frame.contentWindow.focus();
       frame.contentWindow.print();
-      setTimeout(function () { document.title = title; }, 1000);
     };
     frame.srcdoc = report.html;
     document.body.appendChild(frame);
